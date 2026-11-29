@@ -51,7 +51,7 @@ function headRows(view: BlankView): { header: string; span: number; rowspan: num
   if (!cols.some((c) => c.group)) return [cols.map((c) => ({ header: c.header, span: 1, rowspan: 1 }))];
   const top: { header: string; span: number; rowspan: number }[] = [];
   const bottom: { header: string; span: number; rowspan: number }[] = [];
-  for (let i = 0; i < cols.length; ) {
+  for (let i = 0; i < cols.length;) {
     const g = cols[i].group;
     if (!g) {
       top.push({ header: cols[i].header, span: 1, rowspan: 2 });

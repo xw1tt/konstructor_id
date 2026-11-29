@@ -51,7 +51,7 @@ function headRows(view: BlankView): { header: string; span: number; rowspan: num
   if (!cols.some((c) => c.group)) return [cols.map((c) => ({ header: c.header, span: 1, rowspan: 1 }))];
   const top: { header: string; span: number; rowspan: number }[] = [];
   const bottom: { header: string; span: number; rowspan: number }[] = [];
-  for (let i = 0; i < cols.length;) {
+  for (let i = 0; i < cols.length; ) {
     const g = cols[i].group;
     if (!g) {
       top.push({ header: cols[i].header, span: 1, rowspan: 2 });
@@ -69,7 +69,14 @@ function headRows(view: BlankView): { header: string; span: number; rowspan: num
   return [top, bottom];
 }
 
-export function htmlBlankTable(view: BlankView, rows: BodyRow[], o: { cls?: string; nums?: boolean; style?: string } = {}): string {
+/** 0.52.4: строка-«хвост» таблицы (подписи) вместе с последней строкой — в одном tbody, который не разрывается между страницами. */
+export const keepTail = (trs: string[], cols: number, tail: string, last = 1): string => {
+  const n = Math.min(last, trs.length);
+  const head = trs.slice(0, trs.length - n).join("");
+  return `${head ? `<tbody>${head}</tbody>` : ""}<tbody class="keep">${trs.slice(trs.length - n).join("")}<tr class="tail"><td class="tail" colspan="${cols}">${tail}</td></tr></tbody>`;
+};
+
+export function htmlBlankTable(view: BlankView, rows: BodyRow[], o: { cls?: string; nums?: boolean; style?: string; tail?: string } = {}): string {
   const cols = view.columns;
   const total = cols.reduce((s, c) => s + c.width, 0) || 1;
   const colgroup = cols.map((c) => `<col style="width:${((c.width * 100) / total).toFixed(2)}%">`).join("");
@@ -97,7 +104,8 @@ export function htmlBlankTable(view: BlankView, rows: BodyRow[], o: { cls?: stri
   });
   // Группы строк — в своих tbody (не разрываются между страницами).
   let body = "";
-  if (rows.some((r) => r.group !== undefined)) {
+  if (o.tail) body = keepTail(trs, cols.length, o.tail);
+  else if (rows.some((r) => r.group !== undefined)) {
     let cur: number | undefined,
       buf = "";
     rows.forEach((r, i) => {

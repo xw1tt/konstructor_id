@@ -83,6 +83,7 @@ test("разметка прежней версии — предложить об
   assert.equal(isOutdated("14"), true);
   assert.equal(isOutdated("15"), true);
   assert.equal(isOutdated("16"), true);
-  assert.equal(isOutdated("17"), false);
+  assert.equal(isOutdated("17"), true);
+  assert.equal(isOutdated("18"), false);
   assert.equal(isOutdated(null), false);
 });

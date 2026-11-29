@@ -206,3 +206,17 @@ body.rim td.nm.cont {
 .doc-head {
   margin-bottom: 10pt;
 }
+
+/* 0.52.4: подписи — строкой-«хвостом» таблицы: не отрываются от её последней строки. */
+table.grid tbody.keep {
+  break-inside: avoid;
+}
+table.grid tr.tail,
+table.grid td.tail {
+  break-inside: avoid;
+}
+table.grid td.tail {
+  border: none;
+  padding: 0;
+  text-align: left;
+}

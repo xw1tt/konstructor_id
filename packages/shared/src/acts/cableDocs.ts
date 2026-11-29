@@ -130,8 +130,13 @@ export interface TiJournal {
   lines: TiJournalLine[];
   /** «Итого всего» по способам прокладки. */
   total: { tray: string; smooth: string; corrugated: string };
-  /** «в т.ч. <марка>»: длина по проекту («-», если не задана ни у одного кабеля), фактическая и фактическая с запасом. */
-  byMark: { mark: string; project: string; fact: string; factReserve: string }[];
+  /** 0.52.4: «Итого всего» с кф запаса (кабели с «Кф запаса в расчёте» — «нет» — без запаса). */
+  totalReserve: { tray: string; smooth: string; corrugated: string };
+  /**
+   * «в т.ч. <марка>»: длина по проекту («-», если не задана ни у одного кабеля), фактическая и фактическая с запасом
+   * (0.52.4: кабели марки без запаса в расчёте — как есть); reserveLabel — «с учетом кф запаса N%» в наименовании.
+   */
+  byMark: { mark: string; project: string; fact: string; factReserve: string; reserveLabel: boolean }[];
   /** «с учетом кф запаса N%»: факт и способы × (1 + N/100), вверх до целого. */
   reserve: { pct: string; fact: string; tray: string; smooth: string; corrugated: string };
 }
@@ -150,9 +155,13 @@ export function fixedNumber(x: number, decimals: number): string {
   return v.toFixed(decimals).replace(".", ",");
 }
 
+/** Кф запаса применяется к длине кабеля (по умолчанию — да). */
+const reserveCalc = (r: CableRow) => r.reserveCalc !== false;
+
 /**
  * decimals — знаков после запятой в итогах и строках «в т.ч.» (строки кабелей — как в книге); null — как посчитано
  * (до 3 знаков), длина с запасом — вверх до целого. С decimals длина с запасом — вверх до этого знака.
+ * 0.52.4: длины кабелей с «Кф запаса в расчёте» — «нет» в длины с запасом входят как есть.
  */
 export function tiJournal(rows: CableRow[], reservePct: number, decimals: number | null = null): TiJournal {
   const lines: TiJournalLine[] = [];
@@ -174,31 +183,59 @@ export function tiJournal(rows: CableRow[], reservePct: number, decimals: number
       corrugated: formatNumber(r.corrugatedPipe),
     });
   }
-  const tray = round3(sum(rows.map((r) => r.tray))),
-    smooth = round3(sum(rows.map((r) => r.smoothPipe))),
-    corr = round3(sum(rows.map((r) => r.corrugatedPipe)));
-  const marks = new Map<string, { mark: string; project: number | null; fact: number }>();
-  for (const r of rows) {
-    if (!r.cableMark.trim()) continue;
-    const k = markKey(r.cableMark);
-    const m = marks.get(k) ?? { mark: r.cableMark, project: null, fact: 0 };
-    if (r.projectLength !== null) m.project = round3((m.project ?? 0) + r.projectLength);
-    m.fact = round3(m.fact + (factLength(r) ?? 0));
-    marks.set(k, m);
-  }
-  const factAll = round3([...marks.values()].reduce((a, m) => a + m.fact, 0));
   const d = decimals;
   const k = 10 ** (d ?? 0);
+  const upN = (x: number) => Math.ceil(round3(x * (1 + reservePct / 100) * k) - 1e-9) / k;
   const up = (x: number) => {
-    const v = Math.ceil(round3(x * (1 + reservePct / 100) * k) - 1e-9) / k;
+    const v = upN(x);
     return d === null ? String(v) : fixedNumber(v, d);
   };
   const num = (x: number) => (d === null ? formatNumber(x) : fixedNumber(x, d));
+  /** Сумма с запасом: кабели с запасом — × кф вверх (одним итогом), остальные — как есть. */
+  const withReserve = (list: CableRow[], len: (r: CableRow) => number | null) => {
+    const on = round3(sum(list.filter(reserveCalc).map(len)));
+    const off = round3(sum(list.filter((r) => !reserveCalc(r)).map(len)));
+    if (!off) return up(on);
+    const v = round3((on ? upN(on) : 0) + off);
+    return d === null ? formatNumber(v) : fixedNumber(v, d);
+  };
+  const tray = round3(sum(rows.map((r) => r.tray))),
+    smooth = round3(sum(rows.map((r) => r.smoothPipe))),
+    corr = round3(sum(rows.map((r) => r.corrugatedPipe)));
+  const marks = new Map<string, { mark: string; project: number | null; fact: number; rows: CableRow[] }>();
+  for (const r of rows) {
+    if (!r.cableMark.trim()) continue;
+    const key = markKey(r.cableMark);
+    const m = marks.get(key) ?? { mark: r.cableMark, project: null, fact: 0, rows: [] };
+    if (r.projectLength !== null) m.project = round3((m.project ?? 0) + r.projectLength);
+    m.fact = round3(m.fact + (factLength(r) ?? 0));
+    m.rows.push(r);
+    marks.set(key, m);
+  }
+  const marked = [...marks.values()].flatMap((m) => m.rows);
   return {
     lines,
     total: { tray: num(tray), smooth: num(smooth), corrugated: num(corr) },
-    byMark: [...marks.values()].map((m) => ({ mark: m.mark, project: m.project === null ? "-" : num(m.project), fact: num(m.fact), factReserve: up(m.fact) })),
-    reserve: { pct: formatNumber(reservePct), fact: up(factAll), tray: up(tray), smooth: up(smooth), corrugated: up(corr) },
+    totalReserve: {
+      tray: withReserve(rows, (r) => r.tray),
+      smooth: withReserve(rows, (r) => r.smoothPipe),
+      corrugated: withReserve(rows, (r) => r.corrugatedPipe),
+    },
+    byMark: [...marks.values()].map((m) => ({
+      mark: m.mark,
+      project: m.project === null ? "-" : num(m.project),
+      fact: num(m.fact),
+      factReserve: withReserve(m.rows, factLength),
+      // «с учетом кф запаса» — если хоть у одного кабеля марки не указано «нет».
+      reserveLabel: m.rows.some((r) => r.reserveLabel !== false),
+    })),
+    reserve: {
+      pct: formatNumber(reservePct),
+      fact: withReserve(marked, factLength),
+      tray: withReserve(rows, (r) => r.tray),
+      smooth: withReserve(rows, (r) => r.smoothPipe),
+      corrugated: withReserve(rows, (r) => r.corrugatedPipe),
+    },
   };
 }
 

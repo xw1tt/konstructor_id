@@ -15,9 +15,9 @@ import { AOV1 } from "./fixtures/aov1Book.ts";
 const rows = async (t = BUILTIN_TI) => registryRows(await readBook(new MemoryWorkbook(kitRecords())), "1", t).rows.map((r) => r.values);
 
 test("книга v10: столбцы КЖ в конце, вид реестра «РП» после «РИМ»", () => {
-  assert.equal(SCHEMA_VERSION, 17);
+  assert.equal(SCHEMA_VERSION, 18);
   assert.deepEqual(
-    TABLES["КабельныйЖурнал"].columns.slice(-9, -5).map((c) => [c.key, c.header, c.type]),
+    TABLES["КабельныйЖурнал"].columns.slice(-11, -7).map((c) => [c.key, c.header, c.type]),
     [
       ["projectLength", "Длина по проекту, м", "number"],
       ["tray", "Лоток, м", "number"],
@@ -62,8 +62,8 @@ test("реестр «СБД» без изменений: нет РП, номер
 
 test("п.3 АОСР по набору: «.РМ» и «.ВД» у «ТИ», «.РИМ» у «СБД»", () => {
   const many = Array.from({ length: 6 }, (_, i) => ({ materialId: i + 1, position: "", quantity: null, sortOrder: i }));
-  assert.match(point3Lines(many, [], new Map(), "1", "ti")[0], /№1\.РМ .*№1\.ВД/);
-  assert.match(point3Lines(many, [], new Map(), "1")[0], /№1\.РИМ /);
+  assert.match(point3Lines(many, [], new Map(), "1", "ti")[0], /№1\.РМ, .*№1\.ВД/);
+  assert.match(point3Lines(many, [], new Map(), "1")[0], /№1\.РИМ, /);
 });
 
 test("метки: дата по частям, подрядчик, номер РП", () => {

@@ -187,22 +187,21 @@ export function ipSheet(d: IpData, view: BlankView = blankView("ip:sbd")): Layou
     instruments(L, d.instruments);
   }
   L.gap(12);
+  // 0.52.4: «Руководитель … / Испытания провел:» — линия для подписи и подчёркнутое ФИО.
   const half = Math.max(2, Math.floor(L.cols / 2));
-  L.line(
-    [
-      { c1: 1, c2: Math.max(1, Math.floor(half / 2)), text: "Руководитель электролаборатории:" },
-      { c1: Math.floor(half / 2) + 1, c2: half, text: d.lab.head },
-    ],
-    S,
-  );
+  const q = Math.max(1, Math.floor(half / 2));
+  const signLine = (label: string, name: string) =>
+    L.line(
+      [
+        { c1: 1, c2: q, text: label },
+        { c1: q + 1, c2: half, text: "", under: true },
+        { c1: half + 2, c2: Math.min(L.cols, half + 1 + q), text: name, under: true },
+      ],
+      S,
+    );
+  signLine("Руководитель электролаборатории:", d.lab.head);
   L.gap(8);
-  L.line(
-    [
-      { c1: 1, c2: Math.max(1, Math.floor(half / 2)), text: "Испытания провел:" },
-      { c1: Math.floor(half / 2) + 1, c2: half, text: d.lab.tester },
-    ],
-    S,
-  );
+  signLine("Испытания провел:", d.lab.tester);
   return L;
 }
 

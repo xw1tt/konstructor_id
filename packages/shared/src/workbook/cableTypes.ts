@@ -31,6 +31,9 @@ export const CableRow = z.object({
   panel: str,
   port: str,
   outlet: str,
+  /** 0.52.4: кф запаса КЖ «ТИ» — в расчёте длины (false — заводской метраж, например кабельная сборка) и в наименовании «в т.ч. … с учетом кф запаса N%». */
+  reserveCalc: z.boolean().default(true),
+  reserveLabel: z.boolean().default(true),
 });
 export type CableRow = z.infer<typeof CableRow>;
 

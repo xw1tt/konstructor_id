@@ -103,6 +103,8 @@ export function buildCableBundle(
       panel: txt(r.v.panel),
       port: txt(r.v.port),
       outlet: txt(r.v.outlet),
+      reserveCalc: txt(r.v.reserveCalc).toLowerCase() !== "нет",
+      reserveLabel: txt(r.v.reserveLabel).toLowerCase() !== "нет",
     })),
     marks: [...markRows.values()].map((r): MarkMeasure => ({
       mark: txt(r.v.mark),

@@ -7,7 +7,8 @@ import { ROLE_CODES, QUALITY_DOC_TYPES, QUALITY_DOC_LABELS, type RoleCode, type 
 
 /** 16 — 0.34.3: вид документа качества можно ввести вручную (список без запрета ввода). */
 /** 17 — 0.46: столбцы трассы СКС в «Кабельном журнале» и «Листов» у схем (набор «Камчатка»). */
-export const SCHEMA_VERSION = 17;
+/** 18 — 0.52.4: «Кф запаса в расчёте» и «Кф запаса в наименовании» в «Кабельном журнале» (КЖ «ТИ»). */
+export const SCHEMA_VERSION = 18;
 
 export type ColType = "text" | "longtext" | "date" | "number" | "int" | "enum" | "ref" | "refs" | "file" | "formula";
 
@@ -366,6 +367,9 @@ export const TABLES: Record<TableName, TableDef> = {
     c("panel", "№ п/панели", "text"),
     c("port", "№ порта на панели", "text"),
     c("outlet", "№ роз.модуля", "text"),
+    // 0.52.4: кф запаса КЖ «ТИ» по кабелю — «нет» для кабельной сборки с заводским метражом.
+    c("reserveCalc", "Кф запаса в расчёте", "enum", { values: YES_NO, default: "да", width: 12 }),
+    c("reserveLabel", "Кф запаса в наименовании", "enum", { values: YES_NO, default: "да", width: 14 }),
   ]),
   Электролаборатория: t("Электролаборатория", "Изоляция", [
     c("nameAddress", "Организация и адрес", "longtext", { ...imp, isKey: true, width: 50 }),

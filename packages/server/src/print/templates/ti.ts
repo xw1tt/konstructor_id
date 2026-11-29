@@ -96,6 +96,7 @@ export function tiRpHtml(d: TiData, view: BlankView = blankView("rp:ti")): strin
 const KJ_STYLE = `<style>
 @page { size: A4 landscape; margin: 10mm 10mm 10mm 12mm; }
 table.grid.ti-kj th, table.grid.ti-kj td { font-size: 8pt; text-align: center; }
+table.grid.ti-kj td.tail { text-align: left; font-size: 9pt; }
 table.grid.ti-kj tr.grp td { font-weight: bold; }
 table.grid.ti-kj tr.tot td { font-weight: bold; }
 .kj-sign { display: grid; grid-template-columns: 20mm 70mm 10mm 40mm 10mm 30mm; align-items: end; margin-top: 10pt; break-inside: avoid; }
@@ -126,17 +127,20 @@ export function tiKjRows(j: TiJournal, view: BlankView): BodyRow[] {
   );
   const label = view.shown("mark") ? "mark" : "designation";
   const tot = (cells: Record<string, string>): BodyRow => ({ cls: "tot", style: { b: true }, cells });
-  if (view.shown("total")) rows.push(tot({ [label]: "Итого всего", tray: j.total.tray, smooth: j.total.smooth, corrugated: j.total.corrugated }));
   // 0.28.1: запас — в строке каждой марки (фактическая длина × кф, вверх до целого), а не отдельной строкой.
   const withReserve = view.shown("reserve") && j.reserve.pct !== "0" && j.reserve.pct !== "";
+  // 0.52.4: «Итого всего» — только лоток и трубы, с кф запаса (кабели без запаса в расчёте — как есть).
+  const total = withReserve ? j.totalReserve : j.total;
+  if (view.shown("total")) rows.push(tot({ [label]: "Итого всего", tray: total.tray, smooth: total.smooth, corrugated: total.corrugated }));
+  // 0.52.4: «с учетом кф запаса N%» в наименовании и длина с запасом — по настройкам кабелей марки.
   if (view.shown("byMark"))
     for (const m of j.byMark)
       rows.push(
-        tot(
-          withReserve
-            ? { [label]: `в т.ч. ${m.mark} с учетом кф запаса ${j.reserve.pct}%`, project: m.project, fact: m.factReserve }
-            : { [label]: `в т.ч. ${m.mark}`, project: m.project, fact: m.fact },
-        ),
+        tot({
+          [label]: withReserve && m.reserveLabel ? `в т.ч. ${m.mark} с учетом кф запаса ${j.reserve.pct}%` : `в т.ч. ${m.mark}`,
+          project: m.project,
+          fact: withReserve ? m.factReserve : m.fact,
+        }),
       );
   return rows;
 }
@@ -151,7 +155,12 @@ export function tiKjHtml(d: { header: TiHeader; number: string; journal: TiJourn
     `КЖ ${d.number}`,
     `${TI_STYLE}${KJ_STYLE}${tiHeaderHtml(d.header)}
     <div class="ti-title" style="font-size:12pt">Кабельный журнал ${e(withNo(String(d.number ?? "")))}</div>
-    ${htmlBlankTable(view, tiKjRows(d.journal, view), { cls: "ti-kj", style: "margin-top:6pt" })}${view.shown("signs") ? `<div class="kj-signs">${sign("Сдал:")}${sign("Принял:")}</div>` : ""}`,
+    ${htmlBlankTable(view, tiKjRows(d.journal, view), {
+      cls: "ti-kj",
+      style: "margin-top:6pt",
+      // 0.52.4: «Сдал/Принял» — вместе с последней строкой таблицы, на другой лист не уходят.
+      ...(view.shown("signs") ? { tail: `<div class="kj-signs">${sign("Сдал:")}${sign("Принял:")}</div>` } : {}),
+    })}`,
     "ti",
   );
 }
@@ -213,7 +222,11 @@ export function kamKjHtml(d: { header: TiHeader; number: string; journal: KamJou
     `КЖ ${d.number}`,
     `${TI_STYLE}${KJ_STYLE}${tiHeaderHtml(d.header)}
     <div class="ti-title" style="font-size:12pt">Кабельный журнал ${e(withNo(String(d.number ?? "")))}</div>
-    ${htmlBlankTable(view, kamKjRows(d.journal, view), { cls: "ti-kj", style: "margin-top:6pt" })}${view.shown("signs") ? `<div class="kj-signs">${sign}</div>` : ""}`,
+    ${htmlBlankTable(view, kamKjRows(d.journal, view), {
+      cls: "ti-kj",
+      style: "margin-top:6pt",
+      ...(view.shown("signs") ? { tail: `<div class="kj-signs">${sign}</div>` } : {}),
+    })}`,
     "ti",
   );
 }

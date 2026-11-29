@@ -57,7 +57,7 @@ const book = (acts: Record<string, CellValue>[], registry: Record<string, CellVa
 });
 const labels = (docs: UT["docs"]) => docs.map(docLabel);
 
-test("схема книги — версия 17 (0.46 — трасса СКС в КЖ, листы схем)", () => assert.equal(SCHEMA_VERSION, 17));
+test("схема книги — версия 18 (0.52.4 — кф запаса по кабелю в КЖ)", () => assert.equal(SCHEMA_VERSION, 18));
 
 test("акт с двумя видами работ получает документы обоих без дублей; документ «на комплект» — не в акте", () => {
   const b = book([{ baseNumber: "1", workKinds: "Прокладка кабельных линий; Монтаж кабельных лотков" }]);

@@ -76,10 +76,10 @@ test("РП «ТИ»: документы качества акта с листа�
   assert.match(h, /документов, подтверждающих соответствие работ/);
   assert.match(h, new RegExp(`№${AOV1.replace(/\./g, "\\.")}\\.РП`));
   assert.equal((h.match(/<tr class="row">/g) ?? []).length, d.rp.length);
-  // 0.52.3: ВД, исполнительные схемы и документы акта, затем документы качества (как у «Камчатки»).
-  assert.equal(d.rp.length, 1 + b.documents.length + b.qualityDocs.length);
-  assert.equal(d.rp[0].type, "Ведомость смонтированного электрооборудования и материалов");
-  assert.match(d.rp[1].type, /схема/i);
+  // 0.52.4: исполнительные схемы и документы акта, затем документы качества; ВД в РП «ТИ» не попадает.
+  assert.equal(d.rp.length, b.documents.length + b.qualityDocs.length);
+  assert.ok(!d.rp.some((r) => /ведомость/i.test(r.type)), "ВД — не в реестре приложений «ТИ»");
+  assert.match(d.rp[0].type, /схема/i);
   assert.ok(h.includes(">Лист<"));
 });
 

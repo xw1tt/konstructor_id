@@ -97,3 +97,14 @@ jobs:
           name: KonstruktorID-Setup-${{ env.VERSION }}
           path: dist/KonstruktorID-Setup-*.exe
           retention-days: 30
+      # Готовый установщик — в Телеграм тем же ботом, что и отчёты о проблемах (бот отправляет файлы до 50 МБ).
+      - name: Отправка установщика в Телеграм
+        if: env.IDK_TG_TOKEN != '' && env.IDK_TG_CHAT != ''
+        continue-on-error: true
+        run: |
+          f="dist/KonstruktorID-Setup-${VERSION}.exe"
+          size=$(stat -c%s "$f")
+          if [ "$size" -gt 52428800 ]; then echo "::warning::Установщик $((size / 1048576)) МБ — больше 50 МБ, бот Телеграма его не отправит"; exit 1; fi
+          curl -fsS --form-string "chat_id=${IDK_TG_CHAT}" --form-string "caption=Конструктор ИД ${VERSION} — установщик" \
+            -F "document=@${f}" "https://api.telegram.org/bot${IDK_TG_TOKEN}/sendDocument" > /dev/null
+          echo "Отправлено: $(basename "$f"), $((size / 1048576)) МБ"

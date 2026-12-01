@@ -4662,8 +4662,9 @@ a.btn {
   grid-template-columns: 380px minmax(0, 1fr);
   gap: 20px;
 }
-.acts-layout-edit .acts-table th:nth-child(n + 5),
-.acts-layout-edit .acts-table td:nth-child(n + 5) {
+/* 0.52.9: в режиме правки — только отметка, статус и номер: длинный номер акта виден целиком. */
+.acts-layout-edit .acts-table th:nth-child(n + 4),
+.acts-layout-edit .acts-table td:nth-child(n + 4) {
   display: none;
 }
 .ae {
@@ -4672,6 +4673,11 @@ a.btn {
   border-radius: 8px;
   padding: 14px 16px;
   min-width: 0;
+  /* 0.52.9: как карточка акта — на виду при прокрутке длинного списка актов (раньше оставалась вверху колонки). */
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
 }
 .ae-head {
   display: flex;

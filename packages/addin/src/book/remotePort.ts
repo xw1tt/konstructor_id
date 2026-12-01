@@ -60,6 +60,7 @@ export class WindowEvents {
 
 export class RemotePort implements BookPort {
   lastMerge: MergeReport | null = null;
+  readonly autoSync: boolean = false;
 
   constructor(
     private readonly events: WindowEvents,

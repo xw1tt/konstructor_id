@@ -139,3 +139,14 @@ test("Собрать марки: кабельная сборка — сразу 
   assert.equal(byMark["Кабельная сборка RJ45, 3 м"], "нет");
   assert.equal(Object.values(byMark).filter((v) => v === "да").length, 1);
 });
+
+test("0.52.7: markKey — похожие латинские и русские буквы, «х»/«x», «0,8»/«0.8», пробелы — одна марка", () => {
+  const same = [
+    ["КСПВПнг(А)-HF 4х2х0.8", "KСПВПнг(A)-HF 4x2x0,8"],
+    ["ППГнг(А)-HF 3x2.5", "ППГнг(А) - HF 3 х 2,5"],
+    ["СегментКИ-485-ПсЭнг(А)-HF  1х2х0,78-300 В", "СегментКИ-485-ПсЭнг(А)-HF 1×2×0.78 – 300 В"],
+  ];
+  for (const [a, b] of same) assert.equal(markKey(a), markKey(b), `${a} = ${b}`);
+  assert.notEqual(markKey("ППГнг(А)-HF 3x1.5"), markKey("ППГнг(А)-HF 3x2.5"));
+  assert.notEqual(markKey("UTP 4x2x0.52"), markKey("FTP 4x2x0.52"));
+});

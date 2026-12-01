@@ -10,8 +10,25 @@ import { MEASURE_KEYS, type CablesData, type CableRow, type MarkMeasure } from "
 
 export type CableDocKind = "kj" | "ip";
 
-/** Ключ сравнения марок: края обрезаны, пробелы схлопнуты, регистр не важен. */
-export const markKey = (mark: string) => mark.trim().replace(/\s+/g, " ").toUpperCase();
+/** Латинские буквы, неотличимые на вид от русских, — к русским (в марках их часто путают: «нг(A)» и «нг(А)»). */
+const LOOKALIKE: Record<string, string> = { A: "А", B: "В", C: "С", E: "Е", H: "Н", K: "К", M: "М", O: "О", P: "Р", T: "Т", X: "Х", Y: "У" };
+
+/**
+ * Ключ сравнения марок: края обрезаны, пробелы схлопнуты, регистр не важен. 0.52.7: одинаковые на вид латинские
+ * и русские буквы («A»/«А», «x»/«х», «×»), «0,8»/«0.8», пробелы вокруг «х» между числами и вокруг дефиса, тире — одна марка.
+ */
+export const markKey = (mark: string) =>
+  mark
+    .toUpperCase()
+    .replace(/[ABCEHKMOPTXY]/g, (c) => LOOKALIKE[c]!)
+    .replace(/Ё/g, "Е")
+    .replace(/[×*]/g, "Х")
+    .replace(/[‐‑‒–—−]/g, "-")
+    .replace(/(\d),(?=\d)/g, "$1.")
+    .replace(/(\d)\s*Х\s*(?=\d)/g, "$1Х")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 
 const txt = cellText;
 

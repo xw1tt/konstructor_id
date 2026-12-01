@@ -19,6 +19,8 @@ import { applyImportant } from "./excel/paint.ts";
 export type { ChangeEvent, MergeReport, Selection };
 
 export class ExcelPort implements TableStore {
+  /** 0.52.7: книгу дополняет сама только панель Excel (окно программы и файл — нет), чтобы строки не дублировались. */
+  readonly autoSync: boolean = true;
   host(): HostStatus {
     return currentHost();
   }

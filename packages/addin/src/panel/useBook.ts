@@ -6,6 +6,7 @@ import { cellText } from "@idk/shared/workbook/values";
 import type { TableData } from "@idk/shared/workbook/store";
 import type { Book } from "@idk/shared/workbook/records";
 import { BookCache } from "./bookCache.ts";
+import { collectMarks } from "@idk/shared/workbook/cables";
 import { loadImportant, type ImportantMap } from "@idk/shared/workbook/important";
 import type { ChangeEvent, BookPort, Selection } from "../book/bookPort.ts";
 import { tablesOnSheet } from "./tableTools.ts";
@@ -89,14 +90,19 @@ export function useBook(port: BookPort): BookState {
       changed.current = [];
       try {
         const c = books.current!;
-        setBook(what === "all" ? await c.full() : await c.refresh(what));
+        const b = what === "all" ? await c.full() : await c.refresh(what);
+        setBook(b);
         // Прочитанные таблицы — сразу и для карточки строки.
         for (const n of TABLE_NAMES) {
           const t = c.table(n);
           if (t !== undefined) cache.current.set(n, t);
         }
         setImportant(await loadImportant(port));
-        setOutdated(isOutdated(await port.setting(VERSION_SETTING)));
+        const old = isOutdated(await port.setting(VERSION_SETTING));
+        setOutdated(old);
+        // 0.52.7: новые марки кабельного журнала — сами в таблицу марок «Изоляции» (сборке — «В протокол: нет»,
+        // «Кф запаса в расчёте: нет»). Вставка вызовет перечитывание, второй раз добавлять уже нечего.
+        if (port.autoSync && !old && b.tables["КабельныйЖурнал"]?.length && b.tables["ИзмеренияМарок"]) await collectMarks(port, b);
       } catch (e) {
         setError((e as Error).message);
       }

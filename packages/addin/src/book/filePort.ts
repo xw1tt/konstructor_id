@@ -21,6 +21,7 @@ const readOnly = async (): Promise<never> => {
 
 export class FilePort implements BookPort {
   lastMerge: MergeReport | null = null;
+  readonly autoSync: boolean = false;
   private readonly store;
 
   constructor(readonly snapshot: BookSnapshot) {

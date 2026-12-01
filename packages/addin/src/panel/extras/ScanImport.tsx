@@ -53,6 +53,7 @@ const today = () => {
 };
 
 export function ScanImport({ port, state }: { port: BookPort; state: BookState }) {
+  const [over, setOver] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   if (!state.book) return null;
@@ -135,11 +136,26 @@ export function ScanImport({ port, state }: { port: BookPort; state: BookState }
   const ready = items.filter((x) => x.status === "ready");
 
   return (
-    <div className="extras scan-import">
+    <div
+      className={"extras scan-import" + (over ? " scan-drop" : "")}
+      onDragOver={(e) => {
+        if (busy || !e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        // 0.52.7: сканы можно перетащить сюда из папки.
+        e.preventDefault();
+        setOver(false);
+        const fs = [...e.dataTransfer.files].filter((f) => /\.(pdf|jpe?g|png)$/i.test(f.name));
+        if (fs.length && !busy) void pick(fs);
+      }}
+    >
       <h3 className="tools-title">Документы качества по сканам</h3>
       <p className="muted">
-        Выберите один или несколько сканов (PDF, JPG, PNG) — программа определит вид, номер, даты и материалы, к которым относится документ. Проверьте и нажмите
-        «Добавить».
+        Перетащите сюда сканы из папки или выберите их (PDF, JPG, PNG) — программа определит вид, номер, даты и материалы, к которым относится документ.
+        Проверьте и нажмите «Добавить».
       </p>
       <div className="row-actions">
         <label className={"btn" + (busy ? " disabled" : "")}>

@@ -1,7 +1,7 @@
 // 0.47: таблица в окне программы — как в Excel: правка в ячейке, стрелки/Tab/Enter, выделение диапазона, вставка блока
 // из Excel (Ctrl+V; не хватает строк — добавляются), копирование (Ctrl+C), «заполнить вниз» (Ctrl+D), очистка (Delete),
 // добавление и удаление строк, выбор столбцов. Пишет в книгу построчно (одна запись на строку).
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ClipboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ClipboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import type { ColumnDef, TableName } from "@idk/shared/workbook/schema";
 import type { BookRow } from "@idk/shared/workbook/records";
 import { cellText, type CellValue } from "@idk/shared/workbook/values";
@@ -10,9 +10,10 @@ import { addRows, deleteRows } from "@idk/shared/workbook/rowOps";
 import type { BookPort } from "../../book/bookPort.ts";
 import type { BookState } from "../useBook.ts";
 import { keysOf } from "../card/RowCard.tsx";
-import { libKindOf } from "@idk/shared/library/model";
+import { libKindOf, scanLink } from "@idk/shared/library/model";
 import { libraryApi } from "../libraryApi.ts";
 import { sendToLibrary } from "../library.ts";
+import { apiUpload } from "../../api.ts";
 import { cellShown, editable, fillDownEdits, inRange, parseTsv, pasteEdits, rangeOf, rowWrites, toTsv, type CellEdit, type Pos } from "./gridModel.ts";
 
 export interface TableGridProps {
@@ -51,9 +52,65 @@ const save = (key: string, v: string[]) => {
   }
 };
 
+/** 0.52.7: ширина столбцов (px), заданная перетаскиванием границы заголовка. */
+const loadWidths = (key: string): Record<string, number> => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, number>;
+  } catch {
+    return {};
+  }
+};
+
 export function TableGrid(p: TableGridProps) {
   const { port, state, table, rows } = p;
   const vkey = `idk.grid.${p.storageKey}`;
+  const wkey = `idk.gridw.${table}`;
+  const [widths, setWidths] = useState<Record<string, number>>(() => loadWidths(wkey));
+  /** Тянуть правую границу заголовка: ширина помнится для таблицы на этом компьютере; двойной щелчок — по умолчанию. */
+  const startResize = (key: string, e: ReactMouseEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const th = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+    const x0 = e.clientX;
+    const move = (ev: MouseEvent) => setWidths((w: Record<string, number>) => ({ ...w, [key]: Math.max(40, Math.round(th.width + ev.clientX - x0)) }));
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      setWidths((w: Record<string, number>) => {
+        try {
+          localStorage.setItem(wkey, JSON.stringify(w));
+        } catch {
+          /* без памяти — до закрытия окна */
+        }
+        return w;
+      });
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  const resetWidth = (key: string) =>
+    setWidths((w: Record<string, number>) => {
+      const rest = Object.fromEntries(Object.entries(w).filter(([k]) => k !== key));
+      try {
+        localStorage.setItem(wkey, JSON.stringify(rest));
+      } catch {
+        /* без памяти */
+      }
+      return rest;
+    });
+  const widthStyle = (key: string) => (widths[key] ? { width: widths[key], minWidth: widths[key], maxWidth: widths[key] } : undefined);
+  const [uploadErr, setUploadErr] = useState("");
+  /** 0.52.7: скан в ячейке «Скан» прямо из таблицы (раньше — только в карточке строки). */
+  const upload = async (row: BookRow, col: ColumnDef, file: File) => {
+    setUploadErr("");
+    try {
+      const f = await apiUpload(file, file.name);
+      await port.write(table, row.row, { [col.header]: f.name }, { [col.header]: scanLink(location.origin, f) });
+      state.refresh();
+    } catch (e) {
+      setUploadErr(`${col.header}: ${(e as Error).message}`);
+    }
+  };
   const [visible, setVisible] = useState<string[]>(() => load(vkey) ?? p.defaultVisible ?? p.columns.map((c) => c.key));
   const cols = useMemo(() => p.columns.filter((c) => visible.includes(c.key)), [p.columns, visible]);
   const [active, setActive] = useState<Pos>({ r: 0, c: 0 });
@@ -327,6 +384,11 @@ export function TableGrid(p: TableGridProps) {
           </div>
         </div>
       )}
+      {uploadErr && (
+        <p className="error" role="alert">
+          {uploadErr}
+        </p>
+      )}
       {errors.length > 0 && (
         <p className="error" role="alert">
           {errors
@@ -352,9 +414,16 @@ export function TableGrid(p: TableGridProps) {
             <tr>
               <th className="grid-n">№</th>
               {cols.map((c) => (
-                <th key={c.key} style={{ minWidth: `${Math.max(5, Math.min(c.width ?? 12, 40)) * 0.6}em` }} title={c.hint ?? c.header}>
+                <th key={c.key} style={widthStyle(c.key) ?? { minWidth: `${Math.max(5, Math.min(c.width ?? 12, 40)) * 0.6}em` }} title={c.hint ?? c.header}>
                   {important.includes(c.header) && <span className="grid-imp" aria-label="важный столбец" />}
                   {c.header}
+                  <span
+                    className="grid-resize"
+                    aria-hidden="true"
+                    title="Потяните, чтобы изменить ширину; двойной щелчок — ширина по умолчанию"
+                    onMouseDown={(e) => startResize(c.key, e)}
+                    onDoubleClick={() => resetWidth(c.key)}
+                  />
                 </th>
               ))}
             </tr>
@@ -397,6 +466,7 @@ export function TableGrid(p: TableGridProps) {
                       key={col.key}
                       data-cell={`${r}:${c}`}
                       className={cls}
+                      style={widthStyle(col.key)}
                       title={err?.message ?? (val.length > 30 ? val : undefined)}
                       onMouseDown={(e) => {
                         if (isEdit) return;
@@ -441,6 +511,29 @@ export function TableGrid(p: TableGridProps) {
                             </datalist>
                           )}
                         </>
+                      ) : col.type === "file" && row ? (
+                        <span className="grid-file">
+                          {row.link[col.key] ? (
+                            <a href={row.link[col.key]!} target="_blank" rel="noreferrer" onMouseDown={(e) => e.stopPropagation()}>
+                              {val || "файл"}
+                            </a>
+                          ) : (
+                            <span className="muted">{val ? `${val} — не загружен` : ""}</span>
+                          )}
+                          <label className="grid-attach" title="Прикрепить скан (PDF или картинка)" onMouseDown={(e) => e.stopPropagation()}>
+                            {row.link[col.key] ? "заменить" : "прикрепить"}
+                            <input
+                              type="file"
+                              accept="application/pdf,image/*"
+                              hidden
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) void upload(row, col, f);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                        </span>
                       ) : (
                         val
                       )}

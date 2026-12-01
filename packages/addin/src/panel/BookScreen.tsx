@@ -1202,16 +1202,19 @@ export function BookScreen({
     }
     if (current && current.id !== "materials") return genericGrid(current);
     const rows = rowsOf("Материалы");
-    const cols = TABLES["Материалы"].columns.filter((c) => !c.service || c.type === "formula");
+    // 0.52.7: «Док.N: скан» — тоже в таблице (по кнопке «Столбцы»): прикрепить прямо в ячейке.
+    const cols = TABLES["Материалы"].columns.filter((c) => !c.service || c.type === "formula" || c.type === "file");
     return (
       <div className="bk-grid">
         <header className="bk-grid-head">
           <strong>
             {rows.length} {word(rows.length, "материал", "материала", "материалов")}
           </strong>
-          <span className="muted">документы качества — столбцы «Док.N»; сканы прикрепляются в карточке строки</span>
+          <span className="muted">документы качества — столбцы «Док.N»; сканы — «Док.N: скан» (кнопка «Столбцы»), в карточке строки или пачкой ниже</span>
           {modeSwitch}
         </header>
+        {/* 0.52.7: распознавание пачки сканов — на виду, а не в свёрнутых «Инструментах раздела». */}
+        <ScanImport port={port} state={state} />
         <TableGrid
           port={port}
           state={state}
@@ -1227,8 +1230,7 @@ export function BookScreen({
           }}
         />
         <details className="bk-grid-tools">
-          <summary>Инструменты раздела: сканы, спецификация, сверка</summary>
-          <ScanImport port={port} state={state} />
+          <summary>Инструменты раздела: спецификация, сверка</summary>
           <SpecExtras port={port} state={state} />
           <SpecMatchTool port={port} state={state} />
         </details>
@@ -1244,7 +1246,8 @@ export function BookScreen({
     const acts = (book.tables["Акты"] ?? []).map((r) => t(r.v.baseNumber)).filter(Boolean);
     const act = actCol ? (gridAct[table] && (gridAct[table] === "*" || acts.includes(gridAct[table]!)) ? gridAct[table]! : "*") : "*";
     const rows = all.filter((r) => act === "*" || t(r.v.act) === act);
-    const cols = TABLES[table].columns.filter((c) => c.type !== "file" && !(act !== "*" && c === actCol));
+    // 0.52.7: «Скан» (не служебный) — в таблице: прикрепить прямо в ячейке.
+    const cols = TABLES[table].columns.filter((c) => (c.type !== "file" || !c.service) && !(act !== "*" && c === actCol));
     const sheetOf = (tb: TableName) => SHEETS.find((x) => x.tables.includes(tb))?.name ?? "";
     const label = (tb: TableName) => GROUP[tb] ?? TABLE_LABEL[tb] ?? tb;
     return (

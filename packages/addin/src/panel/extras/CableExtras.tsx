@@ -13,7 +13,9 @@ export function CableExtras({ port, state, act }: { port: BookPort; state: BookS
           Длина кабеля по акту {act}: {String(cableTotal(state.book, act)).replace(".", ",")} м
         </p>
       )}
-      <p className="muted">Новые марки журнала сами добавляются в таблицу марок на листе «Изоляция»; кабельной сборке — «В протокол: нет», «Кф запаса в расчёте: нет».</p>
+      <p className="muted">
+        Новые марки журнала сами добавляются в таблицу марок на листе «Изоляция»; кабельной сборке — «В протокол: нет», «Кф запаса в расчёте: нет».
+      </p>
       <div className="row-actions">
         <button className="btn" onClick={() => void port.activateSheet("Изоляция")}>
           Изоляция

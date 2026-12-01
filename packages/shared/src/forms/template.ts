@@ -41,7 +41,14 @@ export type TemplateDoc = z.infer<typeof TemplateDoc>;
 export const formStyleKey = (d: TemplateDoc) => `form:${d.kind === "builtin" ? d.doc : d.code}`;
 
 /** print — настройки печати встроенных документов шаблона (п.4 АОСР: «Исполнительная схема» перед каждой схемой). */
-export const UserTemplate = z.object({ id: z.string().min(1), name: z.string(), docs: z.array(TemplateDoc), print: PrintOptions.default({}) });
+export const UserTemplate = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  docs: z.array(TemplateDoc),
+  print: PrintOptions.default({}),
+  /** 0.52.8: порядок документов акта в реестре и комплекте (ключи docKey, «schemes», «quality»); нет — по умолчанию. */
+  docOrder: z.array(z.string()).optional(),
+});
 export type UserTemplate = z.infer<typeof UserTemplate>;
 
 export const BUILTIN_SBD: UserTemplate = {
@@ -126,6 +133,8 @@ export const BookTemplateOverride = z.object({
   off: z.array(z.string()).default([]),
   add: z.array(z.enum(PRINT_KINDS)).default([]),
   schemeEach: z.boolean().nullable().default(null),
+  /** 0.52.8: порядок документов акта в реестре и комплекте (пусто — по умолчанию). */
+  order: z.array(z.string()).default([]),
 });
 export type BookTemplateOverride = z.infer<typeof BookTemplateOverride>;
 export const BOOK_TEMPLATE_SETTING = "idk.templateBook";
@@ -146,11 +155,66 @@ export function parseBookOverride(raw: string | null): BookTemplateOverride | nu
 
 /** Шаблон, как его видит книга: без выключенных документов, с добавленными, с «Исполнительной схемой» книги. */
 export function applyBookOverride(t: UserTemplate, o: BookTemplateOverride | null): UserTemplate {
-  if (!o || (!o.off.length && !o.add.length && o.schemeEach === null)) return t;
+  if (!o || (!o.off.length && !o.add.length && o.schemeEach === null && !o.order.length)) return t;
   const has = new Set(t.docs.map(docKey));
   const docs: TemplateDoc[] = [
     ...t.docs.filter((d) => !o.off.includes(docKey(d))),
     ...o.add.filter((k) => !has.has(k)).map((doc): TemplateDoc => ({ kind: "builtin", doc, form: null })),
   ];
-  return { ...t, docs, print: o.schemeEach === null ? t.print : { ...t.print, schemeEach: o.schemeEach } };
+  const out: UserTemplate = { ...t, docs, print: o.schemeEach === null ? t.print : { ...t.print, schemeEach: o.schemeEach } };
+  if (!o.order.length) return out;
+  out.docOrder = o.order;
+  // Кнопки документов акта — в том же порядке, что в реестре.
+  const rank = new Map(docOrderOf(out).map((k, i) => [k, i]));
+  out.docs = [...docs].sort((a, b) => (rank.get(docKey(a)) ?? 999) - (rank.get(docKey(b)) ?? 999));
+  return out;
 }
+
+// ---------- 0.52.8: порядок документов акта в реестре и комплекте ----------
+/** Строки реестра без своего документа в шаблоне: исполнительные схемы и документы качества материалов. */
+export const ORDER_SCHEMES = "schemes";
+export const ORDER_QUALITY = "quality";
+
+/** Порядок по умолчанию (как в образцах): ВОР, АОСР, РИМ, РП, ВД, свои, схемы, КЖ, протокол, акты/протоколы, АВК, качество. */
+export function defaultDocOrder(t: UserTemplate): string[] {
+  const keys = t.docs.filter((d) => !(d.kind === "custom" && d.scope === "kit")).map(docKey);
+  const has = (k: string) => keys.includes(k);
+  return [
+    ...(["vor", "aosr", "rim", "rp", "vd"] as const).filter(has),
+    ...t.docs.filter((d) => d.kind === "custom" && d.scope !== "kit").map(docKey),
+    ORDER_SCHEMES,
+    ...(["kj", "ip"] as const).filter(has),
+    ...PROTO_KINDS.filter(has),
+    ...(has("avk") ? ["avk"] : []),
+    ORDER_QUALITY,
+  ];
+}
+
+/** Порядок документов акта шаблона: заданный (docOrder) — что из него ещё есть в шаблоне; новые — на своё место по умолчанию. */
+export function docOrderOf(t: UserTemplate): string[] {
+  const def = defaultDocOrder(t);
+  if (!t.docOrder?.length) return def;
+  const out = t.docOrder.filter((k, i, a) => def.includes(k) && a.indexOf(k) === i);
+  // Нового в заданном порядке нет: после ближайшего предыдущего по умолчанию, иначе перед ближайшим следующим.
+  def.forEach((k, i) => {
+    if (out.includes(k)) return;
+    const prev = def
+      .slice(0, i)
+      .reverse()
+      .find((x) => out.includes(x));
+    const next = def.slice(i + 1).find((x) => out.includes(x));
+    out.splice(prev ? out.indexOf(prev) + 1 : next ? out.indexOf(next) : out.length, 0, k);
+  });
+  return out;
+}
+
+/** Подпись строки порядка. */
+export const orderLabel = (t: UserTemplate, k: string): string =>
+  k === ORDER_SCHEMES
+    ? "Исполнительные схемы"
+    : k === ORDER_QUALITY
+      ? "Документы качества материалов"
+      : (() => {
+          const d = t.docs.find((x) => docKey(x) === k);
+          return d ? docLabel(d) : k;
+        })();

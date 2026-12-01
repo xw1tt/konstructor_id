@@ -190,3 +190,24 @@ test("0.50.3: документы качества «б/н» с одним наи
   await syncRegistry(wb, await readBook(wb), "1", BUILTIN_KAM);
   assert.deepEqual(await links(), first);
 });
+
+test("0.52.8: порядок документов акта в реестре — по «Для этой книги»: схемы и документы качества можно поставить куда нужно", async () => {
+  const { applyBookOverride, BUILTIN_SBD, docOrderOf, defaultDocOrder } = await import("@idk/shared/forms/template");
+  const book = await readBook(new MemoryWorkbook(kitRecords()));
+  const kinds = (t?: Parameters<typeof registryRows>[2]) => [...new Set(registryRows(book, "1", t).rows.map((r) => String(v(r, "Вид"))))];
+  const before = kinds(BUILTIN_SBD);
+  assert.deepEqual(before, kinds(), "без порядка — как раньше");
+  // Схемы — сразу после АОСР, документы качества — перед РИМ, КЖ — последним.
+  const def = defaultDocOrder(BUILTIN_SBD);
+  const order = ["aosr", "schemes", "quality", ...def.filter((k) => !["aosr", "schemes", "quality", "kj"].includes(k)), "kj"];
+  const t = applyBookOverride(BUILTIN_SBD, { off: [], add: [], schemeEach: null, order });
+  assert.deepEqual(docOrderOf(t), order);
+  const after = kinds(t);
+  const at = (k: string) => after.indexOf(k);
+  assert.ok(at("Схема") === at("АОСР") + 1, after.join(" → "));
+  assert.ok(at("Документ качества") < at("РИМ"), after.join(" → "));
+  assert.equal(after.at(-1), "КЖ", after.join(" → "));
+  assert.equal(t.docs[0].kind === "builtin" && t.docs[0].doc, "aosr", "кнопки документов — в том же порядке");
+  // документ, добавленный в шаблон позже, встаёт на своё место по умолчанию
+  assert.deepEqual(docOrderOf({ ...BUILTIN_SBD, docOrder: ["quality", "aosr"] }).slice(0, 3), ["quality", "vor", "aosr"]);
+});

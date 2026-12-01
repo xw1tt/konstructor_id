@@ -4723,3 +4723,24 @@ a.btn {
   gap: 6px 16px;
   margin: 6px 0;
 }
+.book-override-sub {
+  margin: 10px 0 4px;
+  font-weight: 600;
+}
+.book-order {
+  margin: 0 0 6px;
+  padding-left: 22px;
+}
+.book-order li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 520px;
+}
+.book-order li span {
+  flex: 1;
+}
+.book-order .btn {
+  padding: 0 8px;
+  min-height: 22px;
+}

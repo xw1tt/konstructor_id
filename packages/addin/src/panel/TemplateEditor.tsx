@@ -10,6 +10,8 @@ import {
   validateTemplate,
   isBuiltinTemplate,
   BOOK_ADDABLE,
+  docOrderOf,
+  orderLabel,
   type BookTemplateOverride,
   type TemplateDoc,
   type UserTemplate,
@@ -629,10 +631,10 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
 function BookOverride({ raw }: { raw: UserTemplate }) {
   const ctx = useContext(UserTemplateContext);
   const [error, setError] = useState("");
-  const o: BookTemplateOverride = ctx.bookOverride ?? { off: [], add: [], schemeEach: null };
+  const o: BookTemplateOverride = ctx.bookOverride ?? { off: [], add: [], schemeEach: null, order: [] };
   const save = (next: BookTemplateOverride) => {
     setError("");
-    const empty = !next.off.length && !next.add.length && next.schemeEach === null;
+    const empty = !next.off.length && !next.add.length && next.schemeEach === null && !next.order.length;
     ctx.saveBookOverride!(empty ? null : next).catch((e: Error) => setError(e.message));
   };
   const own = raw.docs.map((d) => ({ key: docKey(d), label: docLabel(d), inTemplate: true }));
@@ -645,6 +647,12 @@ function BookOverride({ raw }: { raw: UserTemplate }) {
         : { ...o, add: on(d) ? o.add.filter((k) => k !== d.key) : [...o.add, d.key as PrintKind] },
     );
   const each = o.schemeEach ?? raw.print?.schemeEach ?? false;
+  const order = docOrderOf(ctx.template);
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...order];
+    [next[i], next[i + d]] = [next[i + d]!, next[i]!];
+    save({ ...o, order: next });
+  };
   return (
     <fieldset className="setting book-override">
       <legend>Для этой книги — без копии шаблона</legend>
@@ -680,8 +688,28 @@ function BookOverride({ raw }: { raw: UserTemplate }) {
           перед каждой схемой
         </label>
       </p>
+      {/* 0.52.8: порядок документов акта — в реестре, в комплекте и кнопок документов акта. */}
+      <p className="book-override-sub">Порядок документов акта в реестре и комплекте</p>
+      <ol className="book-order">
+        {order.map((k, i) => (
+          <li key={k}>
+            <span>{orderLabel(ctx.template, k)}</span>
+            <button className="btn btn-ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${orderLabel(ctx.template, k)} — выше`}>
+              ↑
+            </button>
+            <button className="btn btn-ghost" disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`${orderLabel(ctx.template, k)} — ниже`}>
+              ↓
+            </button>
+          </li>
+        ))}
+      </ol>
+      {o.order.length > 0 && (
+        <button className="btn btn-link" onClick={() => save({ ...o, order: [] })}>
+          Порядок по умолчанию
+        </button>
+      )}{" "}
       {ctx.bookOverride && (
-        <button className="btn btn-link" onClick={() => save({ off: [], add: [], schemeEach: null })}>
+        <button className="btn btn-link" onClick={() => save({ off: [], add: [], schemeEach: null, order: [] })}>
           Как в шаблоне
         </button>
       )}

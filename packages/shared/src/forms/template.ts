@@ -112,3 +112,45 @@ export function upgradeTemplate(t: UserTemplate): UserTemplate {
   }
   return docs.length === t.docs.length && docs.every((d, i) => d === t.docs[i]) ? t : { ...t, docs };
 }
+
+// ---------- 0.52.7: настройки книги поверх шаблона ----------
+/** Ключ документа шаблона: вид встроенного или код своего. */
+export const docKey = (d: TemplateDoc) => (d.kind === "builtin" ? d.doc : d.code);
+
+/**
+ * Состав документов и «Исполнительная схема» в п.4 АОСР — у книги, без копии шаблона: встроенный шаблон («ТИ», «Камчатка»,
+ * «СБД») остаётся встроенным и получает исправления новых версий. off — документы шаблона, выключенные для книги;
+ * add — встроенные документы, добавленные к шаблону; schemeEach — null: как в шаблоне.
+ */
+export const BookTemplateOverride = z.object({
+  off: z.array(z.string()).default([]),
+  add: z.array(z.enum(PRINT_KINDS)).default([]),
+  schemeEach: z.boolean().nullable().default(null),
+});
+export type BookTemplateOverride = z.infer<typeof BookTemplateOverride>;
+export const BOOK_TEMPLATE_SETTING = "idk.templateBook";
+
+/** Встроенные документы акта, которые можно добавить к любому шаблону у книги (порядок — как в комплекте). */
+export const BOOK_ADDABLE: PrintKind[] = (["aosr", "rim", "rp", "vd", "vor", "avk", "kj", "ip"] as const).filter((k) =>
+  (PRINT_KINDS as readonly string[]).includes(k),
+) as PrintKind[];
+
+export function parseBookOverride(raw: string | null): BookTemplateOverride | null {
+  if (!raw) return null;
+  try {
+    return BookTemplateOverride.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/** Шаблон, как его видит книга: без выключенных документов, с добавленными, с «Исполнительной схемой» книги. */
+export function applyBookOverride(t: UserTemplate, o: BookTemplateOverride | null): UserTemplate {
+  if (!o || (!o.off.length && !o.add.length && o.schemeEach === null)) return t;
+  const has = new Set(t.docs.map(docKey));
+  const docs: TemplateDoc[] = [
+    ...t.docs.filter((d) => !o.off.includes(docKey(d))),
+    ...o.add.filter((k) => !has.has(k)).map((doc): TemplateDoc => ({ kind: "builtin", doc, form: null })),
+  ];
+  return { ...t, docs, print: o.schemeEach === null ? t.print : { ...t.print, schemeEach: o.schemeEach } };
+}

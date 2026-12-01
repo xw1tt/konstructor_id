@@ -1,4 +1,5 @@
 // Панель «Конструктор ИД»: разделы (листы книги), «Функционал листа», «Функционал таблицы», карточка строки.
+import { applyBookOverride, parseBookOverride, BOOK_TEMPLATE_SETTING, type BookTemplateOverride } from "@idk/shared/forms/template";
 import { docIssues } from "./docCheck.ts";
 import { CellNavContext, type CellTarget } from "./cellNav.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -192,8 +193,26 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
       clearTimeout(timer);
     };
   }, [listTick]);
-  const resolved = resolveTemplate(list, template, loaded);
-  const templates: TemplatesState = { ...resolved, list, reload: () => setListTick((n) => n + 1) };
+  const base = resolveTemplate(list, template, loaded);
+  // 0.52.7: состав документов и «Исполнительная схема» — настройки книги поверх шаблона (без копии шаблона).
+  const [bookOverride, setBookOverride] = useState<BookTemplateOverride | null>(null);
+  useEffect(() => {
+    void port
+      .setting(BOOK_TEMPLATE_SETTING)
+      .then((v) => setBookOverride(parseBookOverride(v)))
+      .catch(() => undefined);
+  }, [port]);
+  const resolved = { ...base, template: applyBookOverride(base.template, bookOverride) };
+  const templates: TemplatesState = {
+    ...resolved,
+    list,
+    reload: () => setListTick((n) => n + 1),
+    bookOverride,
+    saveBookOverride: async (o) => {
+      await port.setSetting(BOOK_TEMPLATE_SETTING, o ? JSON.stringify(o) : "");
+      setBookOverride(o);
+    },
+  };
   // Настройки печати встроенных документов (п.4 АОСР) — у шаблона книги.
   const options: PrintOptions = resolved.template.print ?? PrintOptions.parse({});
   const chooseTemplate = (t: TemplateCode) => {

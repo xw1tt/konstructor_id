@@ -6,8 +6,11 @@ import {
   BUILTIN_DOC_LABELS,
   SBD_ID,
   docLabel,
+  docKey,
   validateTemplate,
   isBuiltinTemplate,
+  BOOK_ADDABLE,
+  type BookTemplateOverride,
   type TemplateDoc,
   type UserTemplate,
 } from "@idk/shared/forms/template";
@@ -218,6 +221,7 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
           {ctx.template.id === t.id ? "Выбран для книги" : "Выбрать для книги"}
         </button>
       </div>
+      {ctx.template.id === t.id && ctx.saveBookOverride && <BookOverride raw={t} />}
       <div className="row-actions">
         <input placeholder="Имя нового шаблона" value={newName} onChange={(e) => setNewName(e.target.value)} />
         <button className="btn" onClick={() => void create()}>
@@ -615,5 +619,77 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
         </p>
       )}
     </main>
+  );
+}
+
+/**
+ * 0.52.7: «Для этой книги» — состав документов и «Исполнительная схема» в п.4 АОСР поверх шаблона книги. Копия шаблона
+ * не нужна: встроенный «ТИ», «Камчатка» или «СБД» остаётся встроенным и получает исправления новых версий.
+ */
+function BookOverride({ raw }: { raw: UserTemplate }) {
+  const ctx = useContext(UserTemplateContext);
+  const [error, setError] = useState("");
+  const o: BookTemplateOverride = ctx.bookOverride ?? { off: [], add: [], schemeEach: null };
+  const save = (next: BookTemplateOverride) => {
+    setError("");
+    const empty = !next.off.length && !next.add.length && next.schemeEach === null;
+    ctx.saveBookOverride!(empty ? null : next).catch((e: Error) => setError(e.message));
+  };
+  const own = raw.docs.map((d) => ({ key: docKey(d), label: docLabel(d), inTemplate: true }));
+  const extra = BOOK_ADDABLE.filter((k) => !own.some((d) => d.key === k)).map((k) => ({ key: k, label: BUILTIN_DOC_LABELS[k], inTemplate: false }));
+  const on = (d: { key: string; inTemplate: boolean }) => (d.inTemplate ? !o.off.includes(d.key) : o.add.includes(d.key as PrintKind));
+  const toggle = (d: { key: string; inTemplate: boolean }) =>
+    save(
+      d.inTemplate
+        ? { ...o, off: on(d) ? [...o.off, d.key] : o.off.filter((k) => k !== d.key) }
+        : { ...o, add: on(d) ? o.add.filter((k) => k !== d.key) : [...o.add, d.key as PrintKind] },
+    );
+  const each = o.schemeEach ?? raw.print?.schemeEach ?? false;
+  return (
+    <fieldset className="setting book-override">
+      <legend>Для этой книги — без копии шаблона</legend>
+      <p className="muted">
+        Документы и п.4 АОСР этой книги. Шаблон «{raw.name}» не меняется и получает исправления новых версий программы; настройки хранятся в книге.
+      </p>
+      <div className="book-override-docs">
+        {[...own, ...extra].map((d) => (
+          <label key={d.key} className={d.inTemplate ? undefined : "muted"}>
+            <input type="checkbox" checked={on(d)} onChange={() => toggle(d)} /> {d.label}
+            {!d.inTemplate && " (добавить)"}
+          </label>
+        ))}
+      </div>
+      <p>
+        П.4 АОСР, «Исполнительная схема»:{" "}
+        <label>
+          <input
+            type="radio"
+            name="book-scheme-each"
+            checked={!each}
+            onChange={() => save({ ...o, schemeEach: (raw.print?.schemeEach ?? false) === false ? null : false })}
+          />{" "}
+          только перед первой схемой
+        </label>{" "}
+        <label>
+          <input
+            type="radio"
+            name="book-scheme-each"
+            checked={each}
+            onChange={() => save({ ...o, schemeEach: (raw.print?.schemeEach ?? false) === true ? null : true })}
+          />{" "}
+          перед каждой схемой
+        </label>
+      </p>
+      {ctx.bookOverride && (
+        <button className="btn btn-link" onClick={() => save({ off: [], add: [], schemeEach: null })}>
+          Как в шаблоне
+        </button>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
   );
 }

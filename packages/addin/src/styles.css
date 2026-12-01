@@ -4716,3 +4716,10 @@ a.btn {
 .ae-tabs .chip[aria-selected="true"] .muted {
   color: #ddd;
 }
+/* 0.52.7: «Для этой книги» — состав документов и п.4 поверх шаблона. */
+.book-override-docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 6px 0;
+}

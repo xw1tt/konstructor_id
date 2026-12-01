@@ -47,3 +47,16 @@ test("п.4 АОСР — настройка шаблона: у «СБД» пер�
     styles: {},
   });
 });
+
+test("0.52.7: настройки книги поверх шаблона — документы выключены и добавлены, «Исполнительная схема» книги", async () => {
+  const { applyBookOverride, parseBookOverride, BUILTIN_TI, docKey } = await import("@idk/shared/forms/template");
+  assert.equal(applyBookOverride(BUILTIN_TI, null), BUILTIN_TI);
+  const o = parseBookOverride(JSON.stringify({ off: ["rim"], add: ["vor", "kj"], schemeEach: true }))!;
+  const t = applyBookOverride(BUILTIN_TI, o);
+  assert.deepEqual(t.docs.map(docKey), ["aosr", "rp", "vd", "kj", "ip", "vor"]);
+  assert.equal(t.print.schemeEach, true);
+  assert.equal(t.id, BUILTIN_TI.id, "шаблон тот же — встроенный, с исправлениями новых версий");
+  assert.equal(BUILTIN_TI.docs.length, 6, "встроенный шаблон не меняется");
+  assert.equal(parseBookOverride("не json"), null);
+  assert.equal(applyBookOverride(BUILTIN_TI, parseBookOverride(JSON.stringify({ schemeEach: null }))).print.schemeEach, false);
+});

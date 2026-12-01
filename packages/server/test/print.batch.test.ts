@@ -21,6 +21,10 @@ test("АОСР двух актов — один PDF со страницами о
   assert.match(decodeURIComponent(res.headers.get("content-disposition") ?? ""), /АОСР — актов 2\.pdf/);
   const pdf = await PDFDocument.load(Buffer.from(await res.arrayBuffer()));
   assert.equal(pdf.getPageCount(), single * 2);
+  // 0.52.7: двусторонняя печать — каждый акт с лицевой стороны (нечётное число страниц акта дополняется пустой)
+  const d = await s.req("POST", "/api/print-batch", { kind: "aosr", bundles: [a, b], duplex: true });
+  const dp = await PDFDocument.load(Buffer.from(await (await s.raw("GET", `/api/print-batch/${d.json.id}`)).arrayBuffer()));
+  assert.equal(dp.getPageCount(), (single + (single % 2)) * 2);
   assert.equal((await s.req("GET", "/api/print-batch/нет")).status, 404);
   assert.equal((await s.req("POST", "/api/print-batch", { kind: "aosr", bundles: [] })).status, 400);
 });

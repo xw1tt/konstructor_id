@@ -59,6 +59,8 @@ export const KitHeader = z.object({
   year: z.string().default(""),
   cover: z.boolean().default(true),
   spine: z.boolean().default(true),
+  /** 0.52.7: двусторонняя печать — каждый документ с лицевой стороны (пустая страница после нечётного числа страниц). */
+  duplex: z.boolean().default(false),
   parts: z.number().int().min(1).max(30).default(1),
   code: z.string(),
   sectionName: z.string().default(""),
@@ -308,6 +310,7 @@ export function buildKitRequest(
       year: txt(kitRow.v.year) || String(now.getFullYear()),
       cover: txt(kitRow.v.cover) !== "нет",
       spine: txt(kitRow.v.spine) !== "нет",
+      duplex: txt(kitRow.v.duplex) !== "нет",
       parts: Math.min(30, Math.max(1, Math.round((k.parts as number | null) ?? 1))),
       code: sectionKey,
       sectionName: txt(sectionRow?.v.name ?? null),

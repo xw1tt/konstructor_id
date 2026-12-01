@@ -414,6 +414,8 @@ function ActCard({
   );
 }
 
+const DUPLEX_KEY = "idk.duplex";
+
 export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; state: BookState; focus?: string | null; onScreen?: (s: ScreenId) => void }) {
   const guard = useGuard();
   const template = useContext(TemplateContext);
@@ -473,6 +475,23 @@ export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; s
   const open = closed ? null : has(current) ? current : has(state.lastAct) ? state.lastAct : (shown[0]?.number ?? null);
   const openAct = all.find((a) => a.number === open) ?? null;
   const idx = openAct ? shown.findIndex((a) => a.number === openAct.number) : -1;
+
+  // 0.52.7: двусторонняя печать выбранных актов (запоминается на этом компьютере; по умолчанию — да).
+  const [duplex, setDuplex] = useState(() => {
+    try {
+      return localStorage.getItem(DUPLEX_KEY) !== "no";
+    } catch {
+      return true;
+    }
+  });
+  const setDuplexSaved = (v: boolean) => {
+    setDuplex(v);
+    try {
+      localStorage.setItem(DUPLEX_KEY, v ? "yes" : "no");
+    } catch {
+      /* хранилище недоступно — выбор только до закрытия окна */
+    }
+  };
 
   if (!book) return <p className="notice">Читаю книгу…</p>;
   if (book.missing.includes("Акты")) return <p className="notice">В книге нет листа «База актов» — создайте разметку книги на экране «Книга».</p>;
@@ -543,7 +562,7 @@ export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; s
         setLines(await sheetIssueLines(port, issues));
       }
       if (!bundles.length) return;
-      const r = await guard(apiSend<{ id: string }>("POST", "/api/print-batch", { template, options, kind: b.doc, bundles }), setError);
+      const r = await guard(apiSend<{ id: string }>("POST", "/api/print-batch", { template, options, kind: b.doc, bundles, duplex }), setError);
       if (!r) return;
       openPreview(previewUrl(`/api/print-batch/${r.id}`, location.origin));
       setNote({ text: `${b.label}: актов ${bundles.length} одним PDF — открыт предпросмотр.` });
@@ -768,6 +787,9 @@ export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; s
               >
                 {busy === "pdf" ? "Готовлю…" : "Печать"}
               </button>
+              <label className="acts-bar-n" title="Документ каждого акта — с лицевой стороны листа: после нечётного числа страниц — пустая страница">
+                <input type="checkbox" checked={duplex} onChange={(e) => setDuplexSaved(e.target.checked)} /> двусторонняя
+              </label>
               {kitAsk === null ? (
                 <button className="acts-bar-btn" disabled={busy !== null} onClick={() => setKitAsk(kits[0] ?? "1")}>
                   В комплект…

@@ -1,4 +1,5 @@
 // Печать из пакета акта, собранного панелью в книге Excel.
+import { padToEven } from "../kit/duplex.ts";
 import { wordPdf, type OfficeRunner } from "../forms/convert.ts";
 import { actDocFormFor } from "@idk/shared/blanks";
 import { kamWordFile } from "../kit/xlsx.ts";
@@ -168,6 +169,8 @@ export const PrintBatch = z.object({
   options: PrintOptions.default({}),
   kind: z.enum(PRINT_KINDS),
   bundles: z.array(ActBundle).min(1).max(200),
+  /** 0.52.7: двусторонняя печать — документ каждого акта с лицевой стороны. */
+  duplex: z.boolean().default(false),
 });
 export const BATCH_JSON_LIMIT = 64 * 1024 * 1024;
 
@@ -177,6 +180,7 @@ export async function batchPdf(q: z.infer<typeof PrintBatch>): Promise<Buffer> {
     const { pdf } = await renderBundlePdf(b, q.kind, q.template, q.options);
     const src = await PDFDocument.load(pdf);
     for (const page of await out.copyPages(src, src.getPageIndices())) out.addPage(page);
+    if (q.duplex) padToEven(out, src.getPageCount());
   }
   return Buffer.from(await out.save());
 }

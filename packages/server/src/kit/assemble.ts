@@ -1,4 +1,5 @@
 // Сборка комплекта в один PDF: титул → корешки → реестр → документы по порядку реестра (план 7, §4).
+import { padToEven } from "./duplex.ts";
 import { shasOf, type HubClient } from "../hub/hub.ts";
 import { readFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFPage, type PDFFont } from "pdf-lib";
@@ -26,6 +27,8 @@ export interface KitIssue {
 export interface KitPages {
   front: number;
   docs: number[];
+  /** 0.52.7: пустых страниц двусторонней печати. */
+  blank: number;
 }
 export type KitResult = { ok: true; pdf: Buffer; name: string; pages: number; layout: KitPages } | { ok: false; issues: KitIssue[] };
 
@@ -263,16 +266,22 @@ export async function assembleKit(q: KitRequest, deps: KitDeps): Promise<KitResu
   const out = await PDFDocument.create();
   out.setTitle(registryTitle(q));
   let frontPages = 0;
+  // Титул, корешки и реестр — тоже каждый с лицевой стороны.
   for (const src of await Promise.all(front.map((b) => PDFDocument.load(b)))) {
     frontPages += src.getPageCount();
     for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
+    if (k.duplex) padToEven(out, src.getPageCount());
   }
   // Документы — с номером листа, совпадающим с «л.» реестра (титул, корешки и реестр без номера).
+  // 0.52.7: двусторонняя печать — пустая страница без номера после документа с нечётным числом страниц.
   const font = await out.embedFont(StandardFonts.Helvetica);
   let n = 1;
   for (const src of docs) {
     for (const p of await out.copyPages(src, src.getPageIndices())) stampNumber(out.addPage(p), n++, font);
+    if (k.duplex) padToEven(out, src.getPageCount());
   }
   const pdf = Buffer.from(await out.save());
-  return { ok: true, pdf, name: kitFileName(k), pages: out.getPageCount(), layout: { front: frontPages, docs: counts } };
+  // layout — страницы с содержанием (без пустых оборотов двусторонней печати); blank — пустых страниц.
+  const blank = out.getPageCount() - frontPages - counts.reduce((a, b) => a + b, 0);
+  return { ok: true, pdf, name: kitFileName(k), pages: out.getPageCount(), layout: { front: frontPages, docs: counts, blank } };
 }

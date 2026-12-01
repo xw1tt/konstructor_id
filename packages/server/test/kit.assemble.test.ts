@@ -52,7 +52,7 @@ test("страницы и заголовок реестра", () => {
 
 test("комплект АОВ1: титул, корешки, реестр с «л.», документы по порядку", async () => {
   const s = await startTestServer();
-  const q = await request();
+  const q = await request((r) => (r["Комплекты"][0]["Двусторонняя печать"] = "нет"));
   const r = await s.req("POST", "/api/kit-jobs", q);
   assert.equal(r.status, 201, JSON.stringify(r.json));
   const res = await s.raw("GET", `/api/kit-jobs/${r.json.id}`);
@@ -65,7 +65,7 @@ test("комплект АОВ1: титул, корешки, реестр с «л
   assert.equal(pages.length, r.json.pages);
   // 0.44: раскладка листов — перед документами и по документам реестра; в сумме — весь PDF.
   assert.equal(r.json.layout.docs.length, q.rows.length);
-  assert.equal(r.json.layout.front + r.json.layout.docs.reduce((x: number, y: number) => x + y, 0), r.json.pages);
+  assert.equal(r.json.layout.front + r.json.layout.docs.reduce((x: number, y: number) => x + y, 0) + r.json.layout.blank, r.json.pages);
   // титул
   assert.match(pages[0], /Исполнительная документация/);
   assert.match(pages[0], /Заказчик: ООО "СБД"/);
@@ -194,6 +194,7 @@ test("План 11: свой документ шаблона — в компле�
     .filter((v) => !["Схема", "Поверка", "Лаборатория", "Документ качества"].includes(String(v["Вид"])));
   r["Комплекты"][0]["Титул"] = "нет";
   r["Комплекты"][0]["Корешки"] = "нет";
+  r["Комплекты"][0]["Двусторонняя печать"] = "нет";
   const { request: q, issues } = buildKitRequest(
     await readBook(new MemoryWorkbook(r)),
     "1",
@@ -270,4 +271,33 @@ test("общий реестр: комплекты подряд группами,
   );
   assert.ok(sheet.text.includes("Сдал:") && sheet.text.includes("Принял:"));
   assert.equal((await s.req("GET", "/api/common-registry-jobs/нет")).status, 404);
+});
+
+test("0.52.7: двусторонняя печать — после документа с нечётным числом страниц пустая страница без номера, «л.» реестра не сдвигаются", async () => {
+  const s = await startTestServer();
+  const q = await request();
+  assert.equal(q.kit.duplex, true, "пусто в «Двусторонняя печать» — да");
+  const r = await s.req("POST", "/api/kit-jobs", q);
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  const pages = await pdfPages(new Uint8Array(await (await s.raw("GET", `/api/kit-jobs/${r.json.id}`)).arrayBuffer()));
+  assert.equal(pages.length, r.json.pages);
+  assert.equal(pages.length % 2, 0, "чётное число страниц");
+  assert.ok(r.json.layout.blank > 0);
+  // титул и корешки — по листу, за каждым пустой оборот; реестр — с лицевой стороны
+  assert.match(pages[0], /Исполнительная документация/);
+  assert.equal(pages[1].trim(), "");
+  assert.match(pages[2], /Часть № 1/);
+  assert.equal(pages[3].trim(), "");
+  assert.match(pages[4], /РЕЕСТР ПЕРЕДАЧИ/);
+  // каждый документ — с нечётной (лицевой) страницы PDF; номера листов документов идут подряд без пустых
+  const docStarts: number[] = [];
+  let n = 1;
+  for (const [i, p] of pages.entries()) {
+    if (new RegExp(` ${n}$`).test(p)) {
+      if (n === 1 || pages[i - 1].trim() === "" || !new RegExp(` ${n - 1}$`).test(pages[i - 1])) docStarts.push(i);
+      n++;
+    }
+  }
+  assert.ok(n > 10, `пронумерованы листы документов: ${n - 1}`);
+  for (const i of docStarts) assert.equal(i % 2, 0, `документ с лицевой стороны (страница ${i + 1})`);
 });

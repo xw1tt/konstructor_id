@@ -1152,7 +1152,21 @@ export function BookScreen({
       const cols = TABLES["КабельныйЖурнал"].columns.filter((c) => !c.service && (act === "*" || c.key !== "act"));
       const set = printOptions?.formSet ?? "sbd";
       const KAM = ["group", "designation", "zku", "cabinet", "panel", "port", "outlet", "cableMark", "projectLength", "cableLength"];
-      const TI = ["group", "designation", "from", "to", "cableMark", "projectLength", "cableLength", "tray", "smoothPipe", "corrugatedPipe"];
+      // 0.52.5: кф запаса по кабелю — сразу видны в таблице КЖ «ТИ».
+      const TI = [
+        "group",
+        "designation",
+        "from",
+        "to",
+        "cableMark",
+        "projectLength",
+        "cableLength",
+        "tray",
+        "smoothPipe",
+        "corrugatedPipe",
+        "reserveCalc",
+        "reserveLabel",
+      ];
       const SBD = ["group", "designation", "from", "to", "direction", "cableMark", "cableLength", "pipeMark", "pipeLength", "note"];
       const base = set === "kam" ? KAM : set === "ti" ? TI : SBD;
       const last = rows[rows.length - 1];
@@ -1185,7 +1199,8 @@ export function BookScreen({
             rows={rows}
             columns={cols}
             defaultVisible={act === "*" ? ["act", ...base] : base}
-            storageKey={`kj.${set}.${act === "*" ? "all" : "act"}`}
+            // 0.52.5: «ti2» — прежний выбор столбцов КЖ «ТИ» был без столбцов кф запаса; набор по умолчанию — заново.
+            storageKey={`kj.${set === "ti" ? "ti2" : set}.${act === "*" ? "all" : "act"}`}
             newRow={() => ({
               ...(act !== "*" ? { [column("КабельныйЖурнал", "act").header]: act } : {}),
               ...(last && t(last.v.group) ? { [column("КабельныйЖурнал", "group").header]: t(last.v.group) } : {}),

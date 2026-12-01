@@ -110,10 +110,19 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
   const [windowNote, setWindowNote] = useState("");
   const [focusAct, setFocusAct] = useState<string | null>(null);
   const [bookFocus, setBookFocus] = useState<(CellTarget & { n: number }) | null>(null);
+  const [actField, setActField] = useState<{ column: string; n: number } | null>(null);
   // В окне (не для файла без Excel): замечание открывает «Книгу» на месте исправления.
   const cellNav =
     win && !shell.file
       ? (t: CellTarget) => {
+          // 0.52.7: поля акта правятся на экране «Акты» (вкладки «Акты» в «Книге» нет).
+          const act = t.table === "Акты" && t.row !== null ? cellText(state.book?.tables["Акты"]?.find((r) => r.row === t.row)?.v.baseNumber ?? null) : "";
+          if (act) {
+            setFocusAct(act);
+            setActField((f) => ({ column: t.column, n: (f?.n ?? 0) + 1 }));
+            setScreen("acts");
+            return;
+          }
           setBookFocus((f) => ({ ...t, n: (f?.n ?? 0) + 1 }));
           setScreen("home");
         }
@@ -372,7 +381,14 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
                         }}
                       />
                     ) : screen === "acts" ? (
-                      <ActsScreen port={port} state={state} focus={focusAct} onScreen={setScreen} />
+                      <ActsScreen
+                        port={port}
+                        state={state}
+                        focus={focusAct}
+                        focusField={actField}
+                        onScreen={setScreen}
+                        onRowsAdded={slots.onRowsAdded && ((t, f, n) => slots.onRowsAdded!(state, t, f, n))}
+                      />
                     ) : screen === "delivery" ? (
                       <DeliveryScreen port={port} state={state} wide={win} />
                     ) : screen === "normativ" ? (

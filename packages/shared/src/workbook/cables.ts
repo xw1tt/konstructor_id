@@ -198,3 +198,45 @@ export async function collectMarks(store: TableStore, book: Book): Promise<numbe
   if (add.length) await store.insert("ИзмеренияМарок", table.rows.length, add);
   return add.length;
 }
+
+/**
+ * 0.52.7: линии кабельного журнала акта для итога «что и сколько» (окно программы, карточка акта): длины — числами,
+ * кф запаса — по таблице марок (как в КЖ «ТИ»). Без проверок — итог показывается и у неполного журнала.
+ */
+export function actCableRows(book: Book, act: string): CableRow[] {
+  const n = act.trim();
+  const marks = new Map<string, BookRow>();
+  for (const r of book.tables["ИзмеренияМарок"] ?? []) if (!marks.has(markKey(txt(r.v.mark)))) marks.set(markKey(txt(r.v.mark)), r);
+  const num = (v: CellValue | undefined) => {
+    const p = parseNumberCell(v ?? null);
+    return p.ok ? p.value : null;
+  };
+  return (book.tables["КабельныйЖурнал"] ?? [])
+    .filter((r) => txt(r.v.act) === n)
+    .map((r): CableRow => {
+      const m = marks.get(markKey(txt(r.v.cableMark)));
+      return {
+        group: txt(r.v.group),
+        designation: txt(r.v.designation),
+        from: txt(r.v.from),
+        to: txt(r.v.to),
+        direction: txt(r.v.direction),
+        cableMark: txt(r.v.cableMark),
+        cableLength: num(r.v.cableLength),
+        pipeMark: txt(r.v.pipeMark),
+        pipeLength: num(r.v.pipeLength),
+        note: txt(r.v.note),
+        projectLength: num(r.v.projectLength),
+        tray: num(r.v.tray),
+        smoothPipe: num(r.v.smoothPipe),
+        corrugatedPipe: num(r.v.corrugatedPipe),
+        zku: txt(r.v.zku),
+        cabinet: txt(r.v.cabinet),
+        panel: txt(r.v.panel),
+        port: txt(r.v.port),
+        outlet: txt(r.v.outlet),
+        reserveCalc: txt(m?.v.reserveCalc ?? "").toLowerCase() !== "нет",
+        reserveLabel: txt(m?.v.reserveLabel ?? "").toLowerCase() !== "нет",
+      };
+    });
+}

@@ -5,6 +5,7 @@ import type { CellTarget } from "./cellNav.ts";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SHEETS, TABLES, column, isObjectFieldRequired, type TableName } from "@idk/shared/workbook/schema";
 import { TableGrid } from "./grid/TableGrid.tsx";
+import { KjSummary } from "./extras/KjSummary.tsx";
 import type { TableData } from "@idk/shared/workbook/store";
 import { tableRows } from "@idk/shared/workbook/store";
 import { addRows, deleteRows, duplicateRow, moveRow } from "@idk/shared/workbook/rowOps";
@@ -46,7 +47,6 @@ interface Tab {
 const TABS: Tab[] = [
   { id: "requisites", label: "Реквизиты", tables: ["Объект", "Организации", "Шифры"], sheet: "Реквизиты" },
   { id: "reps", label: "Представители", tables: ["Представители"], sheet: "Представители" },
-  { id: "acts", label: "Акты", tables: ["Акты"], sheet: "База актов" },
   { id: "materials", label: "Материалы", tables: ["Материалы"], sheet: "Материалы" },
   { id: "schemes", label: "Схемы", tables: ["Схемы"], sheet: "Исполнительные схемы" },
   { id: "volumes", label: "Объёмы", tables: ["МатериалыАктов", "ВОР"], sheet: "Материалы в актах" },
@@ -80,16 +80,16 @@ const TABS: Tab[] = [
 ];
 /** Вспомогательные таблицы — на какой вкладке показать их строку при переходе к исправлению. */
 const TAB_OF: Partial<Record<TableName, TabId>> = {
-  МатериалыАктов: "acts",
-  ВОР: "acts",
+  МатериалыАктов: "volumes",
+  ВОР: "volumes",
   ДокументыКачества: "materials",
   Спецификация: "materials",
   Электролаборатория: "cables",
   СредстваИзмерений: "cables",
   ИзмеренияМарок: "cables",
   ДокументыКабелей: "cables",
-  Протоколы: "acts",
-  ПереченьОборудования: "acts",
+  Протоколы: "tests",
+  ПереченьОборудования: "tests",
 };
 
 /** Подписи таблиц вкладки «Испытания» (в карточках — заголовки групп). */
@@ -280,7 +280,7 @@ function highlight(doc: Document, marks: string[]) {
 }
 
 /** Предпросмотр первой страницы АОСР акта из книги; значения карточки подсвечены. */
-function ActPreview({
+export function ActPreview({
   state,
   act,
   title = "Так акт будет напечатан",
@@ -541,7 +541,7 @@ function RepTimeline({ book, rep }: { book: BookState["book"]; rep: BookRow }) {
 }
 
 /** Значения строки для подсветки в предпросмотре: даты — ДД.ММ.ГГГГ, остальное — текстом. */
-function rowMarks(table: TableName, r: BookRow): string[] {
+export function rowMarks(table: TableName, r: BookRow): string[] {
   return TABLES[table].columns.flatMap((c) => {
     const v = r.v[c.key];
     if (c.type === "date") {
@@ -769,7 +769,9 @@ export function BookScreen({
   useEffect(() => {
     if (!focus) return;
     const own = TABS.find((x) => x.tables.includes(focus.table));
-    const id = own?.id ?? TAB_OF[focus.table] ?? "acts";
+    // 0.52.7: поля акта — на экране «Акты».
+    if (focus.table === "Акты") return onScreen("acts");
+    const id = own?.id ?? TAB_OF[focus.table] ?? "toc";
     setExtra(own ? null : focus.table);
     pending.current = { table: focus.table, row: focus.row, tab: id };
     if (id === tab) applyPending();
@@ -1028,10 +1030,10 @@ export function BookScreen({
           <ol>
             {items.map((x, i) => (
               <li key={x.id}>
-                <button onClick={() => setTab(x.id)}>
+                <button onClick={() => (x.id === "acts" ? onScreen("acts") : setTab(x.id))}>
                   <span className="bk-toc-n mono">{String(i + 1).padStart(2, "0")}</span>
                   <span className="bk-toc-title">
-                    {TABS.find((y) => y.id === x.id)!.label === "ОЖР" ? "Общий журнал работ" : TABS.find((y) => y.id === x.id)!.label}
+                    {x.id === "acts" ? "Акты ↗" : x.id === "ojr" ? "Общий журнал работ" : TABS.find((y) => y.id === x.id)!.label}
                   </span>
                   <span className="bk-toc-lead" />
                   <span className="bk-toc-text">{x.text}</span>
@@ -1197,6 +1199,8 @@ export function BookScreen({
               setSel({ table: "КабельныйЖурнал", row });
             }}
           />
+          {/* 0.52.7: итог по акту — что и сколько (кабель по маркам, лоток, трубы). */}
+          {act !== "*" && <KjSummary book={book} act={act} />}
         </div>
       );
     }

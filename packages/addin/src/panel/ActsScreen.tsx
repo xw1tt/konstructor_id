@@ -1,6 +1,8 @@
 // 0.37 / редизайн 0.40: экран «Акты» окна программы — таблица актов (статус, номер, работы, период, комплект, документы),
 // поиск, отбор по статусу и виду работ, плавающая панель выбранных актов; справа — карточка акта: документы акта,
 // замечания с местом в книге, подписанты, печать. «⋯» раскрывает полную карточку (материалы, подписанты, полнота).
+import { ActEditor, type ActEditTab } from "./ActEditor.tsx";
+import { KjSummary } from "./extras/KjSummary.tsx";
 import type { PrintOptions } from "@idk/shared/templates";
 import { docIssues } from "./docCheck.ts";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +15,7 @@ import { buildBundle, type Issue } from "@idk/shared/workbook/bundle";
 import type { Book } from "@idk/shared/workbook/records";
 import type { PrintKind } from "@idk/shared/acts/schemas";
 import { ROLE_CODES, type RoleCode } from "@idk/shared/roles";
-import { roleFromBook } from "@idk/shared/workbook/schema";
+import { roleFromBook, type TableName } from "@idk/shared/workbook/schema";
 import { cellText, parseDateCell, splitRefs } from "@idk/shared/workbook/values";
 import type { BookPort } from "../book/bookPort.ts";
 import type { BookState } from "./useBook.ts";
@@ -131,6 +133,7 @@ function ActCard({
   onPrev,
   onNext,
   onClose,
+  onEdit,
 }: {
   port: BookPort;
   state: BookState;
@@ -141,6 +144,8 @@ function ActCard({
   onPrev?: () => void;
   onNext?: () => void;
   onClose(): void;
+  /** 0.52.7: правка акта на этом же экране (поля, материалы, схемы, ВОР, кабели). */
+  onEdit(t: ActEditTab): void;
 }) {
   const guard = useGuard();
   const template = useContext(TemplateContext);
@@ -189,11 +194,12 @@ function ActCard({
   }, [a.number]);
 
   const code = row ? cellText(row.v.section) : "";
-  const count = (t: "Схемы" | "МатериалыАктов" | "ВОР") => (book.tables[t] ?? []).filter((r) => cellText(r.v.act) === a.number).length;
+  const count = (t: "Схемы" | "МатериалыАктов" | "ВОР" | "КабельныйЖурнал") => (book.tables[t] ?? []).filter((r) => cellText(r.v.act) === a.number).length;
   const chips = [
-    { table: "Схемы" as const, label: "Схемы", n: count("Схемы") },
     { table: "МатериалыАктов" as const, label: "Материалы", n: count("МатериалыАктов") },
+    { table: "Схемы" as const, label: "Схемы", n: count("Схемы") },
     { table: "ВОР" as const, label: "ВОР", n: count("ВОР") },
+    { table: "КабельныйЖурнал" as const, label: "Кабели", n: count("КабельныйЖурнал") },
   ];
   const applicable = buttons.filter((_, i) => states[i] !== "off");
   const printing = states.filter((s) => s === "ok" || s === "warn").length;
@@ -270,13 +276,11 @@ function ActCard({
       </div>
       <p className="ac-works">{a.works || <span className="muted">работы (п. 1) не указаны</span>}</p>
       <div className="ac-chips">
+        <button className="chip chip-active" onClick={() => onEdit("fields")} title="Править поля акта (номер, даты, работы, п.2–7)">
+          Изменить
+        </button>
         {chips.map((c) => (
-          <button
-            key={c.table}
-            className="chip"
-            onClick={() => void port.filterBy(c.table, "Акт", a.number)}
-            title={`Строки акта на листе «${c.label}» в Excel`}
-          >
+          <button key={c.table} className="chip" onClick={() => onEdit(c.table)} title={`${c.label} акта — таблицей здесь`}>
             {c.label} <span className="mono">{c.n}</span>
           </button>
         ))}
@@ -335,6 +339,7 @@ function ActCard({
           {items.length > 6 && <p className="muted">и ещё {items.length - 6} — «Проверить» покажет все</p>}
         </section>
       )}
+      <KjSummary book={book} act={a.number} />
       {signers.length > 0 && (
         <section className="ac-sec">
           <h3>
@@ -416,7 +421,22 @@ function ActCard({
 
 const DUPLEX_KEY = "idk.duplex";
 
-export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; state: BookState; focus?: string | null; onScreen?: (s: ScreenId) => void }) {
+export function ActsScreen({
+  port,
+  state,
+  focus,
+  focusField,
+  onScreen,
+  onRowsAdded,
+}: {
+  port: BookPort;
+  state: BookState;
+  focus?: string | null;
+  /** 0.52.7: переход к месту исправления в поле акта — открыть правку акта и подсветить поле. */
+  focusField?: { column: string; n: number } | null;
+  onScreen?: (s: ScreenId) => void;
+  onRowsAdded?: (t: TableName, first: number, n: number) => Promise<void>;
+}) {
   const guard = useGuard();
   const template = useContext(TemplateContext);
   const options = useContext(PrintOptionsContext);
@@ -435,12 +455,19 @@ export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; s
   const [kitAsk, setKitAsk] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
+  const [edit, setEdit] = useState<ActEditTab | null>(null);
+  const [flash, setFlash] = useState<{ column: string; n: number } | null>(null);
   useEffect(() => {
     if (focus) {
       setCurrent(focus);
       setClosed(false);
     }
   }, [focus]);
+  useEffect(() => {
+    if (!focusField) return;
+    setEdit("fields");
+    setFlash(focusField);
+  }, [focusField?.n]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
@@ -726,7 +753,7 @@ export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; s
           {buttons.map((b) => shortLabel(b.label)).join(" · ")}
         </span>
       </div>
-      <div className={openAct ? "acts-layout" : "acts-layout acts-layout-full"}>
+      <div className={openAct ? (edit ? "acts-layout acts-layout-edit" : "acts-layout") : "acts-layout acts-layout-full"}>
         <section className="acts-list">
           <div className="acts-table-wrap">
             <table className="acts-table">
@@ -820,7 +847,19 @@ export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; s
             </div>
           )}
         </section>
-        {openAct && (
+        {openAct && edit && (
+          <ActEditor
+            port={port}
+            state={state}
+            act={openAct.number}
+            tab={edit}
+            onTab={setEdit}
+            onClose={() => setEdit(null)}
+            flash={flash}
+            onRowsAdded={onRowsAdded}
+          />
+        )}
+        {openAct && !edit && (
           <ActCard
             port={port}
             state={state}
@@ -831,6 +870,7 @@ export function ActsScreen({ port, state, focus, onScreen }: { port: BookPort; s
             onPrev={idx > 0 ? () => choose(shown[idx - 1].number) : undefined}
             onNext={idx >= 0 && idx < shown.length - 1 ? () => choose(shown[idx + 1].number) : undefined}
             onClose={() => setClosed(true)}
+            onEdit={(t) => setEdit(t)}
           />
         )}
       </div>

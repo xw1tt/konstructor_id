@@ -4629,3 +4629,90 @@ a.btn {
   outline-offset: 4px;
   background: #eef4fb;
 }
+
+/* 0.52.7: итог кабельного журнала по акту. */
+.kj-sum-t {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.kj-sum-t th {
+  text-align: left;
+  font-weight: 600;
+  color: #8a8375;
+  border-bottom: 1px solid #e6e1d6;
+  padding: 2px 4px;
+}
+.kj-sum-t td {
+  padding: 2px 4px;
+  border-bottom: 1px solid #f0ece3;
+}
+.kj-sum-t .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kj-sum-t tr.kj-sum-way td {
+  color: #5d574b;
+  font-style: italic;
+}
+
+/* 0.52.7: правка акта на экране «Акты» — список узкий (№ и работы), справа — правка. */
+.win-body .acts-layout-edit {
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 20px;
+}
+.acts-layout-edit .acts-table th:nth-child(n + 5),
+.acts-layout-edit .acts-table td:nth-child(n + 5) {
+  display: none;
+}
+.ae {
+  background: var(--paper);
+  border: 1px solid var(--line, #d8d2c4);
+  border-radius: 8px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.ae-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ae-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ae-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 18px;
+  align-items: start;
+}
+.ae-card {
+  min-width: 0;
+}
+.ae-preview {
+  position: sticky;
+  top: 0;
+}
+.ae-foot {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid #e6e1d6;
+}
+@media (max-width: 1500px) {
+  .ae-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ae-tabs .chip[aria-selected="true"] {
+  background: var(--ink, #1f1d1a);
+  border-color: var(--ink, #1f1d1a);
+  color: #fff;
+}
+.ae-tabs .chip[aria-selected="true"] .muted {
+  color: #ddd;
+}

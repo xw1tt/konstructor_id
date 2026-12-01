@@ -7,6 +7,7 @@ import type { TableData } from "@idk/shared/workbook/store";
 import type { Book } from "@idk/shared/workbook/records";
 import { BookCache } from "./bookCache.ts";
 import { collectMarks } from "@idk/shared/workbook/cables";
+import { relinkScans } from "./relinkScans.tsx";
 import { loadImportant, type ImportantMap } from "@idk/shared/workbook/important";
 import type { ChangeEvent, BookPort, Selection } from "../book/bookPort.ts";
 import { tablesOnSheet } from "./tableTools.ts";
@@ -56,6 +57,8 @@ export function useBook(port: BookPort): BookState {
   if (!books.current) books.current = new BookCache(port);
   /** Таблицы изменённых ячеек с последнего перечитывания (null — изменение вне наших таблиц). */
   const changed = useRef<(TableName | null)[] | "all">("all");
+  /** 0.52.7: сканы этой книги уже привязаны к файлам этого компьютера (при открытии). */
+  const relinked = useRef(false);
 
   const readSelection = useCallback(async () => {
     const my = ++seq.current;
@@ -103,6 +106,12 @@ export function useBook(port: BookPort): BookState {
         // 0.52.7: новые марки кабельного журнала — сами в таблицу марок «Изоляции» (сборке — «В протокол: нет»,
         // «Кф запаса в расчёте: нет»). Вставка вызовет перечитывание, второй раз добавлять уже нечего.
         if (port.autoSync && !old && b.tables["КабельныйЖурнал"]?.length && b.tables["ИзмеренияМарок"]) await collectMarks(port, b);
+        // 0.52.7: книга с другого компьютера — ссылки «Скан» сами переписываются на файлы этого (по отпечатку, номеру,
+        // имени в «Папке сканов»), один раз при открытии. Не найденные — в «Требует внимания» и проверке комплекта.
+        if (port.autoSync && !old && !relinked.current) {
+          relinked.current = true;
+          void relinkScans(port, b, location.origin).catch((e) => console.warn("Привязка сканов:", (e as Error).message));
+        }
       } catch (e) {
         setError((e as Error).message);
       }

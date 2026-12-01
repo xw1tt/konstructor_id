@@ -7,8 +7,14 @@ import { ROLE_CODES, QUALITY_DOC_TYPES, QUALITY_DOC_LABELS, type RoleCode, type 
 
 /** 16 — 0.34.3: вид документа качества можно ввести вручную (список без запрета ввода). */
 /** 17 — 0.46: столбцы трассы СКС в «Кабельном журнале» и «Листов» у схем (набор «Камчатка»). */
-/** 18 — 0.52.4: «Кф запаса в расчёте» и «Кф запаса в наименовании» в «Кабельном журнале» (КЖ «ТИ»). */
-export const SCHEMA_VERSION = 18;
+/** 18 — 0.52.4: «Кф запаса в расчёте» и «Кф запаса в наименовании» в «Кабельном журнале» (КЖ «ТИ»).
+ *  19 — 0.52.5: эти столбцы — по марке, в «ИзмеренияМарок»; из «Кабельного журнала» удаляются (RETIRED_COLUMNS). */
+export const SCHEMA_VERSION = 19;
+
+/** Столбцы прежних версий: «Обновить разметку» удаляет их из таблиц книги. */
+export const RETIRED_COLUMNS: Partial<Record<TableName, string[]>> = {
+  КабельныйЖурнал: ["Кф запаса в расчёте", "Кф запаса в наименовании"],
+};
 
 export type ColType = "text" | "longtext" | "date" | "number" | "int" | "enum" | "ref" | "refs" | "file" | "formula";
 
@@ -367,9 +373,6 @@ export const TABLES: Record<TableName, TableDef> = {
     c("panel", "№ п/панели", "text"),
     c("port", "№ порта на панели", "text"),
     c("outlet", "№ роз.модуля", "text"),
-    // 0.52.4: кф запаса КЖ «ТИ» по кабелю — «нет» для кабельной сборки с заводским метражом.
-    c("reserveCalc", "Кф запаса в расчёте", "enum", { values: YES_NO, default: "да", width: 12 }),
-    c("reserveLabel", "Кф запаса в наименовании", "enum", { values: YES_NO, default: "да", width: 14 }),
   ]),
   Электролаборатория: t("Электролаборатория", "Изоляция", [
     c("nameAddress", "Организация и адрес", "longtext", { ...imp, isKey: true, width: 50 }),
@@ -411,6 +414,9 @@ export const TABLES: Record<TableName, TableDef> = {
         ["npe", "N-PE"],
       ] as const
     ).map(([k, h]) => c(k, h, "text", { width: 9 })),
+    // 0.52.5: кф запаса КЖ «ТИ» по марке кабеля — «нет» в расчёте для кабельной сборки с заводским метражом.
+    c("reserveCalc", "Кф запаса в расчёте", "enum", { values: YES_NO, default: "да", width: 12 }),
+    c("reserveLabel", "Кф запаса в наименовании", "enum", { values: YES_NO, default: "да", width: 14 }),
   ]),
   ДокументыКабелей: t("ДокументыКабелей", "Изоляция", [
     c("act", "Акт", "ref", { ...imp, isKey: true, ref: "Акты", width: 24 }),

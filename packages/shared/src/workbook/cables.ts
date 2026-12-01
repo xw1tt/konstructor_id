@@ -103,8 +103,9 @@ export function buildCableBundle(
       panel: txt(r.v.panel),
       port: txt(r.v.port),
       outlet: txt(r.v.outlet),
-      reserveCalc: txt(r.v.reserveCalc).toLowerCase() !== "нет",
-      reserveLabel: txt(r.v.reserveLabel).toLowerCase() !== "нет",
+      // 0.52.5: кф запаса — по марке («ИзмеренияМарок»); марки нет в таблице — с запасом.
+      reserveCalc: txt(markRows.get(markKey(txt(r.v.cableMark)))?.v.reserveCalc ?? "").toLowerCase() !== "нет",
+      reserveLabel: txt(markRows.get(markKey(txt(r.v.cableMark)))?.v.reserveLabel ?? "").toLowerCase() !== "нет",
     })),
     marks: [...markRows.values()].map((r): MarkMeasure => ({
       mark: txt(r.v.mark),
@@ -170,6 +171,9 @@ export async function collectMarks(store: TableStore, book: Book): Promise<numbe
     add.push({
       [column("ИзмеренияМарок", "mark").header]: mark,
       [column("ИзмеренияМарок", "inProtocol").header]: isAssembly(mark) ? "нет" : "да",
+      // 0.52.5: кабельная сборка — заводской метраж, без кф запаса в расчёте (надпись остаётся).
+      [column("ИзмеренияМарок", "reserveCalc").header]: isAssembly(mark) ? "нет" : "да",
+      [column("ИзмеренияМарок", "reserveLabel").header]: "да",
       [column("ИзмеренияМарок", "voltage").header]: column("ИзмеренияМарок", "voltage").default as number,
       [column("ИзмеренияМарок", "allowed").header]: column("ИзмеренияМарок", "allowed").default as number,
     });

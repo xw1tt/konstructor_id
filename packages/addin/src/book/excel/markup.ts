@@ -1,5 +1,5 @@
 // 0.31: разметка книги — листы, таблицы, недостающие столбцы и поля «Объекта», лист «Списки».
-import { TABLES, SHEETS, OBJECT_FIELDS, SCHEMA_VERSION, WORK_LIST, type TableName } from "@idk/shared/workbook/schema";
+import { TABLES, SHEETS, OBJECT_FIELDS, SCHEMA_VERSION, WORK_LIST, RETIRED_COLUMNS, type TableName } from "@idk/shared/workbook/schema";
 import type { ImportantMap } from "@idk/shared/workbook/important";
 import { COLORS, LISTS_SHEET, applyValidation, listName, promptFor, nextTableTop, missingColumns, missingObjectFields } from "../layout.ts";
 import { REAL_TABLES, TABLE_TITLES, VERSION_SETTING, workListColumn, type MergeReport } from "./common.ts";
@@ -114,7 +114,11 @@ export async function upgradeTable(ctx: any, name: TableName, important: string[
   const head = t.getHeaderRowRange().load("values");
   const body = t.getDataBodyRange().load(name === "Объект" ? "rowIndex,rowCount,columnIndex,values" : "rowIndex,rowCount,columnIndex");
   await ctx.sync();
-  const headers = (head.values[0] as unknown[]).map(String);
+  // 0.52.5: столбцы прежних версий (RETIRED_COLUMNS) — удаляются, остальные сдвигаются.
+  const retired = (RETIRED_COLUMNS[name] ?? []).filter((h) => (head.values[0] as unknown[]).map(String).includes(h));
+  for (const h of retired) t.columns.getItem(h).delete();
+  if (retired.length) await ctx.sync();
+  const headers = (head.values[0] as unknown[]).map(String).filter((h) => !retired.includes(h));
   const add = missingColumns(name, headers);
   for (const col of add) t.columns.add(null, null, col.header);
   if (add.length) await ctx.sync();

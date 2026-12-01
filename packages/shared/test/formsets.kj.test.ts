@@ -8,6 +8,7 @@ import { readBook } from "@idk/shared/workbook/records";
 import { MemoryWorkbook } from "@idk/shared/workbook/memory";
 import { defaultImportant } from "@idk/shared/workbook/important";
 import { aov1Records, AOV1 } from "./fixtures/aov1Book.ts";
+import { TABLES, RETIRED_COLUMNS } from "@idk/shared/workbook/schema";
 
 const row = (p: Partial<CableRow>) => CableRow.parse({ designation: "N-1", cableMark: "КСПЭВПнг(А)-HF 2х2х0.97", ...p });
 
@@ -109,10 +110,17 @@ test("0.52.4: кф запаса по кабелю — сборка с завод
   assert.equal(off.byMark[0].factReserve, "20");
 });
 
-test("0.52.4: столбцы «Кф запаса в расчёте/в наименовании» книги — в строках пакета", async () => {
+test("0.52.5: «Кф запаса в расчёте/в наименовании» — по марке кабеля («ИзмеренияМарок»), для всех её линий", async () => {
   const recs: any = aov1Records();
-  recs["КабельныйЖурнал"][0]["Кф запаса в расчёте"] = "нет";
+  const mark = recs["ИзмеренияМарок"][0]["Марка"];
+  recs["ИзмеренияМарок"][0]["Кф запаса в расчёте"] = "нет";
   const b = buildCableBundle(await readBook(new MemoryWorkbook(recs)), AOV1, defaultImportant(), "kj", { set: "ti" }).bundle!;
-  assert.equal(b.cables!.rows[0].reserveCalc, false);
-  assert.equal(b.cables!.rows[0].reserveLabel, true);
+  const key = (x: string) => x.replace(/\s+/g, " ").trim();
+  const same = b.cables!.rows.filter((r) => key(r.cableMark) === key(mark));
+  assert.ok(same.length >= 1);
+  for (const r of same) assert.equal(r.reserveCalc, false);
+  for (const r of same) assert.equal(r.reserveLabel, true);
+  for (const r of b.cables!.rows.filter((r) => key(r.cableMark) !== key(mark))) assert.equal(r.reserveCalc, true);
+  assert.ok(!TABLES["КабельныйЖурнал"].columns.some((c) => c.key === "reserveCalc"), "в кабельном журнале по линиям — нет");
+  assert.deepEqual(RETIRED_COLUMNS["КабельныйЖурнал"], ["Кф запаса в расчёте", "Кф запаса в наименовании"]);
 });

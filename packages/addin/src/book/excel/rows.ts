@@ -72,6 +72,10 @@ export async function rawWrite(name: TableName, row: number, values: Record<stri
     const body = t.getDataBodyRange();
     await ctx.sync();
     const headers = (head.values[0] as unknown[]).map(String);
+    // 0.52.5: значение в столбец, которого ещё нет в книге, не теряется молча.
+    const absent = Object.keys(values).filter((h) => TABLES[name].columns.some((c) => c.header === h) && !headers.includes(h));
+    if (absent.length)
+      throw new Error(`В таблице «${name}» нет столбца ${absent.map((h) => `«${h}»`).join(", ")} — нажмите «Обновить разметку» в панели Excel`);
     for (const col of TABLES[name].columns) {
       if (col.type === "formula") continue;
       const i = headers.indexOf(col.header);

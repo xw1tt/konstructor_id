@@ -7,7 +7,6 @@ import { activeRepresentatives } from "@idk/shared/rules";
 import { docNumberFor, formatNumber, MONTHS_GEN, withNo } from "@idk/shared/acts/format";
 import { rimDocOrder, vorTotals, SIGN_LABELS } from "@idk/shared/acts/rows";
 import type { FormSet } from "@idk/shared/templates";
-import { KAM_NAMES, TI_NAMES } from "@idk/shared/docs/defs";
 
 /** Подписи ролей в формах «ТИ» (как в образцах). */
 export const TI_SIGN_LABELS: Partial<Record<RoleCode, string>> = {

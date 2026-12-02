@@ -54,7 +54,7 @@ export type UserTemplate = z.infer<typeof UserTemplate>;
 export const BUILTIN_SBD: UserTemplate = {
   id: SBD_ID,
   name: "СБД",
-  print: { schemeEach: false, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {} },
+  print: { schemeEach: false, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {}, texts: {} },
   docs: (["aosr", "rim", "vd", "vor", "avk", "kj", "ip"] as const).map((doc) => ({ kind: "builtin" as const, doc, form: null })),
 };
 
@@ -63,7 +63,7 @@ export const TI_ID = "ti";
 export const BUILTIN_TI: UserTemplate = {
   id: TI_ID,
   name: "ТИ",
-  print: { schemeEach: false, formSet: "ti", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {} },
+  print: { schemeEach: false, formSet: "ti", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {}, texts: {} },
   docs: (["aosr", "rim", "rp", "vd", "kj", "ip"] as const).map((doc) => ({ kind: "builtin" as const, doc, form: null })),
 };
 /** 0.46: встроенный шаблон «Камчатка» — АОСР, реестр примененных материалов, реестр приложений, ВД и КЖ СКС
@@ -72,7 +72,7 @@ export const KAM_ID = "kam";
 export const BUILTIN_KAM: UserTemplate = {
   id: KAM_ID,
   name: "Камчатка",
-  print: { schemeEach: false, formSet: "kam", forms: {}, kjReserve: 0, kjDecimals: null, blanks: {}, styles: {} },
+  print: { schemeEach: false, formSet: "kam", forms: {}, kjReserve: 0, kjDecimals: null, blanks: {}, styles: {}, texts: {} },
   docs: (["aosr", "rim", "rp", "vd", "kj"] as const).map((doc) => ({ kind: "builtin" as const, doc, form: null })),
 };
 /** Встроенные шаблоны (только чтение: не меняются и не удаляются, выгружаются для передачи). */
@@ -135,6 +135,8 @@ export const BookTemplateOverride = z.object({
   schemeEach: z.boolean().nullable().default(null),
   /** 0.52.8: порядок документов акта в реестре и комплекте (пусто — по умолчанию). */
   order: z.array(z.string()).default([]),
+  /** 0.52.10: постоянные тексты документов книги (DOC_TEXTS) — поверх текстов шаблона. */
+  texts: z.record(z.string()).default({}),
 });
 export type BookTemplateOverride = z.infer<typeof BookTemplateOverride>;
 export const BOOK_TEMPLATE_SETTING = "idk.templateBook";
@@ -143,6 +145,10 @@ export const BOOK_TEMPLATE_SETTING = "idk.templateBook";
 export const BOOK_ADDABLE: PrintKind[] = (["aosr", "rim", "rp", "vd", "vor", "avk", "kj", "ip"] as const).filter((k) =>
   (PRINT_KINDS as readonly string[]).includes(k),
 ) as PrintKind[];
+
+export const EMPTY_OVERRIDE: BookTemplateOverride = { off: [], add: [], schemeEach: null, order: [], texts: {} };
+export const isEmptyOverride = (o: BookTemplateOverride) =>
+  !o.off.length && !o.add.length && o.schemeEach === null && !o.order.length && !Object.keys(o.texts).length;
 
 export function parseBookOverride(raw: string | null): BookTemplateOverride | null {
   if (!raw) return null;
@@ -155,13 +161,14 @@ export function parseBookOverride(raw: string | null): BookTemplateOverride | nu
 
 /** Шаблон, как его видит книга: без выключенных документов, с добавленными, с «Исполнительной схемой» книги. */
 export function applyBookOverride(t: UserTemplate, o: BookTemplateOverride | null): UserTemplate {
-  if (!o || (!o.off.length && !o.add.length && o.schemeEach === null && !o.order.length)) return t;
+  if (!o || isEmptyOverride(o)) return t;
   const has = new Set(t.docs.map(docKey));
   const docs: TemplateDoc[] = [
     ...t.docs.filter((d) => !o.off.includes(docKey(d))),
     ...o.add.filter((k) => !has.has(k)).map((doc): TemplateDoc => ({ kind: "builtin", doc, form: null })),
   ];
-  const out: UserTemplate = { ...t, docs, print: o.schemeEach === null ? t.print : { ...t.print, schemeEach: o.schemeEach } };
+  const texts = Object.keys(o.texts).length ? { ...t.print.texts, ...o.texts } : t.print.texts;
+  const out: UserTemplate = { ...t, docs, print: { ...t.print, texts, ...(o.schemeEach === null ? {} : { schemeEach: o.schemeEach }) } };
   if (!o.order.length) return out;
   out.docOrder = o.order;
   // Кнопки документов акта — в том же порядке, что в реестре.

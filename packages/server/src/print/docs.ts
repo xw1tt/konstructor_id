@@ -69,7 +69,7 @@ export const ACT_DOC_RENDER: Record<ActDocKind, Partial<Record<FormSet, Render>>
       ),
   },
   ip: { sbd: (b, o, set) => ipHtml(cableDocData(b, "ip", set), view("ip:sbd", o)) },
-  rp: { ti: (b, o) => tiRpHtml(tiDocData(b), view("rp:ti", o)), kam: (b, o) => kamRpHtml(tiDocData(b, "kam"), view("rp:kam", o)) },
+  rp: { ti: (b, o) => tiRpHtml(tiDocData(b, "ti", o.texts), view("rp:ti", o)), kam: (b, o) => kamRpHtml(tiDocData(b, "kam", o.texts), view("rp:kam", o)) },
 };
 
 /** Форма документа: выбранная в шаблоне (ВД, РИМ, КЖ) или набора; нет такой встроенной — первая из описания. */

@@ -1,4 +1,5 @@
 // План 14: данные форм набора «ТИ» (ВД, РМ, РП и шапка КЖ) из пакета акта — по образцам ООО «Техноинжиниринг».
+import { docText } from "@idk/shared/docs/texts";
 import type { ActBundle } from "@idk/shared/workbook/bundle";
 import type { RoleCode } from "@idk/shared/roles";
 import { qualityDocLabel } from "@idk/shared/roles";
@@ -76,7 +77,7 @@ export const kamSchemeName = (d: { kind: string; name: string }) =>
 const vdSheets = (rows: number) => Math.max(1, Math.ceil(rows / 30));
 
 /** set — «ti» или «kam» (0.46): у «Камчатки» номера ВД, РМ и РП — номер акта, в РП — ВД и схемы, подписи — полные. */
-export function tiDocData(b: ActBundle, set: FormSet = "ti"): TiData {
+export function tiDocData(b: ActBundle, set: FormSet = "ti", texts?: Record<string, string>): TiData {
   const kam = set === "kam";
   const act = b.act;
   const mats = new Map(b.materials.map((m) => [m.id, m]));
@@ -124,7 +125,7 @@ export function tiDocData(b: ActBundle, set: FormSet = "ti"): TiData {
             ...(kam && ordered.length
               ? [
                   {
-                    type: kam ? KAM_NAMES.vd : TI_NAMES.vd,
+                    type: docText(texts, "name.vd", set),
                     date: dmy(act.date),
                     number: withNo(docNumberFor(act.baseNumber, "vd", set)),
                     sheets: vdSheets(ordered.length) as number | null,

@@ -1,4 +1,5 @@
 import type { Material, QualityDoc, Representative } from "../schemas.ts";
+import { docText } from "../docs/texts.ts";
 import { qualityDocLabel, QUALITY_DOC_TYPES, type RoleCode } from "../roles.ts";
 import { activeRepresentatives } from "../rules.ts";
 import type { ActDocumentInput, ActMaterialInput, VorLineInput } from "./schemas.ts";
@@ -40,10 +41,15 @@ export function point3Lines(
   docsByMaterial: Map<number, QualityDoc[]>,
   base: string,
   set: FormSet = "sbd",
+  texts?: Record<string, string>,
 ): string[] {
+  // 0.52.10: текст — «Шаблоны» → «Тексты документов»; у «ТИ» по умолчанию — «ведомости смонтированного электрооборудования…».
   if (actMaterials.length > MATERIALS_INLINE_LIMIT) {
     return [
-      `Согласно реестру использованных материалов ${withNo(String(docNumberFor(base, "rim", set) ?? ""))}, ведомости смонтированного оборудования, технических средств и материалов ${withNo(String(docNumberFor(base, "vd", set) ?? ""))}`,
+      docText(texts, "aosr.p3", set, {
+        РИМ: withNo(String(docNumberFor(base, "rim", set) ?? "")),
+        ВД: withNo(String(docNumberFor(base, "vd", set) ?? "")),
+      }),
     ];
   }
   const mm = matMap(materials);

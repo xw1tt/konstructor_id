@@ -66,6 +66,7 @@ export function WindowNav({
         key={i.id}
         className={`wn-item${screen === i.id ? " wn-active" : ""}`}
         aria-current={screen === i.id ? "page" : undefined}
+        title={i.label}
         onClick={() => onScreen(i.id)}
       >
         {i.icon}

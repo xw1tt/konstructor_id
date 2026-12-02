@@ -34,9 +34,9 @@ test("проверка кодов своих документов", () => {
 });
 
 test("п.4 АОСР — настройка шаблона: у «СБД» перед первой схемой, старый шаблон без настройки читается", () => {
-  assert.deepEqual(BUILTIN_SBD.print, { schemeEach: false, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {} });
+  assert.deepEqual(BUILTIN_SBD.print, { schemeEach: false, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {}, texts: {} });
   const old = UserTemplate.parse({ id: "t-1", name: "Старый", docs: [] });
-  assert.deepEqual(old.print, { schemeEach: false, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {} });
+  assert.deepEqual(old.print, { schemeEach: false, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {}, texts: {} });
   assert.deepEqual(UserTemplate.parse({ id: "t-1", name: "Т", docs: [], print: { schemeEach: true } }).print, {
     schemeEach: true,
     formSet: "sbd",
@@ -45,6 +45,7 @@ test("п.4 АОСР — настройка шаблона: у «СБД» пер�
     kjDecimals: null,
     blanks: {},
     styles: {},
+    texts: {},
   });
 });
 

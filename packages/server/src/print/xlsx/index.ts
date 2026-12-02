@@ -56,7 +56,10 @@ export const ACT_DOC_XLSX: Record<ActDocKind, Partial<Record<FormSet, RenderXlsx
       ).sheet,
   },
   ip: { sbd: (b, o, set) => ipSheet(cableDocData(b, "ip", set), view("ip:sbd", o)).sheet },
-  rp: { ti: (b, o) => tiRpSheet(tiDocData(b), view("rp:ti", o)).sheet, kam: (b, o) => kamRpSheet(tiDocData(b, "kam"), view("rp:kam", o)).sheet },
+  rp: {
+    ti: (b, o) => tiRpSheet(tiDocData(b, "ti", o.texts), view("rp:ti", o)).sheet,
+    kam: (b, o) => kamRpSheet(tiDocData(b, "kam", o.texts), view("rp:kam", o)).sheet,
+  },
 };
 
 export const xlsxName = (pdfName: string) => pdfName.replace(/\.pdf$/i, "") + ".xlsx";

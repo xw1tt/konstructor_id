@@ -16,6 +16,7 @@ import { syncOjr, ojrPrintRequest } from "@idk/shared/ojr";
 import { addNextAct } from "@idk/shared/acts/nextAct";
 import { allActs, checkActs } from "@idk/shared/check/predelivery";
 import { QUALITY_DOC_LABELS, QUALITY_DOC_TYPES } from "@idk/shared/roles";
+import { DOC_TEXTS, docText } from "@idk/shared/docs/texts";
 import type { BookPort } from "../book/bookPort.ts";
 import { apiSend } from "../api.ts";
 import { docState, openPreview, printAct, printForm } from "./print.ts";
@@ -37,6 +38,9 @@ export interface ActionEnv {
   /** Итог действия — в чат и в историю разговора (модель его видит). */
   report(text: string): void;
   refresh(): void;
+  /** 0.52.10: свои тексты документов книги (поверх шаблона); null — книга не открыта для записи. */
+  docTexts(): Record<string, string>;
+  saveDocTexts(texts: Record<string, string>): Promise<void>;
 }
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required });
@@ -55,6 +59,7 @@ export const ACTIONS = [
   "next_act",
   "relink_scans",
   "add_quality_doc",
+  "set_doc_text",
 ] as const;
 type Action = (typeof ACTIONS)[number];
 
@@ -99,6 +104,12 @@ export const ACTION_TOOLS: ToolDef[] = [
     }),
   },
   {
+    name: "list_doc_texts",
+    description:
+      "Постоянные тексты документов книги (п.3 и п.4 АОСР ссылкой на реестр, наименование ведомости смонтированного оборудования и др.): key, где в документе, текст сейчас, текст по умолчанию набора форм, подстановки ({РИМ}, {ВД} — номера документов акта). Изменить — propose_action set_doc_text.",
+    parameters: obj({}),
+  },
+  {
     name: "list_scan_folder",
     description: "Файлы «Папки сканов» объекта (PDF, JPG, PNG, с подпапками): путь относительно папки. Отбор — по части имени или пути.",
     parameters: obj({ contains: str("Часть имени (необязательно)"), limit: { type: "integer", description: "До 500, по умолчанию 100" } }),
@@ -121,6 +132,7 @@ export const ACTION_TOOLS: ToolDef[] = [
       "fill_ojr — заполнить ОЖР (разделы 3 и 5) из актов;",
       "next_act — следующий акт по образцу act (номер +1, даты продолжаются, схемы и материалы без количества);",
       "relink_scans — привязать сканы книги к файлам этого компьютера (книга с другого компьютера);",
+      "set_doc_text — постоянный текст документа: key из list_doc_texts, text — новый текст с подстановками в фигурных скобках (пусто — вернуть текст по умолчанию);",
       `add_quality_doc — документ качества со сканом file (путь из list_scan_folder): type (${QUALITY_DOC_TYPES.map((t) => QUALITY_DOC_LABELS[t]).join(" | ")}), number, date и valid (ДД.ММ.ГГГГ), sheets, materials — наименования из «Материалов».`,
     ].join(" "),
     parameters: obj(
@@ -141,6 +153,8 @@ export const ACTION_TOOLS: ToolDef[] = [
         valid: str("Действует до"),
         sheets: str("Листов"),
         materials: strs("Наименования материалов"),
+        key: str("Ключ текста из list_doc_texts"),
+        text: str("Новый постоянный текст"),
       },
       ["action"],
     ),
@@ -275,6 +289,21 @@ export function actionsKit(env: ActionEnv): ToolKit {
           ],
         };
       }
+      case "set_doc_text": {
+        const key = cellText((a.key as string) ?? null);
+        const def = DOC_TEXTS.find((d) => d.key === key);
+        if (!def) return `Нет текста «${key}». Есть: ${DOC_TEXTS.map((d) => d.key).join(", ")}`;
+        const text = String(a.text ?? "")
+          .replace(/\s+/g, " ")
+          .trim();
+        const set = env.options().formSet ?? "sbd";
+        const unknown = [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => `{${m[1]}}`).filter((v) => !def.vars.includes(v));
+        if (unknown.length) return `Подстановки ${unknown.join(", ")} здесь нет. Можно: ${def.vars.join(", ") || "без подстановок"}`;
+        return {
+          args: { key, text },
+          lines: [`${def.label}:`, text ? `«${text}»` : `по умолчанию — «${def.def(set)}»`, "Сохраняется в книге; изменение можно отменить."],
+        };
+      }
       default:
         return `Нет действия «${String(a.action)}». Есть: ${ACTIONS.join(", ")}`;
     }
@@ -395,6 +424,20 @@ export function actionsKit(env: ActionEnv): ToolKit {
             .map((m) => m.name),
           warnings: r.warnings,
         });
+      }
+      case "list_doc_texts": {
+        const set = env.options().formSet ?? "sbd";
+        const own = env.docTexts();
+        return json(
+          DOC_TEXTS.map((d) => ({
+            key: d.key,
+            where: d.label,
+            now: docText({ ...env.options().texts, ...own }, d.key, set, {}),
+            byDefault: d.def(set),
+            own: Boolean(own[d.key]),
+            vars: d.vars,
+          })),
+        );
       }
       case "propose_action": {
         const d = describe(ctx, a);
@@ -548,6 +591,17 @@ export function actionsKit(env: ActionEnv): ToolKit {
             ".",
         );
         return null;
+      }
+      case "set_doc_text": {
+        const before = { ...env.docTexts() };
+        const next = { ...before };
+        if (s("text")) next[s("key")] = String(args.text);
+        else delete next[s("key")];
+        await env.saveDocTexts(next);
+        env.report(`Текст «${s("key")}» ${s("text") ? "сохранён" : "возвращён по умолчанию"} в книге.`);
+        return async () => {
+          await env.saveDocTexts(before);
+        };
       }
       case "add_quality_doc": {
         const up = await uploadFromFolder(b, s("file"));

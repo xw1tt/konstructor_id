@@ -1,5 +1,6 @@
 // Редактор шаблонов: имя, документы (встроенные и свои), форма каждого документа — встроенная или своя .docx/.xlsx,
 // загрузка формы, разметка по заполненному образцу, выгрузка/загрузка шаблона. Шаблоны хранятся на компьютере (сервер).
+import { DOC_TEXTS } from "@idk/shared/docs/texts";
 import { useContext, useState } from "react";
 import {
   BUILTIN_SBD,
@@ -9,9 +10,11 @@ import {
   docKey,
   validateTemplate,
   isBuiltinTemplate,
-  BOOK_ADDABLE,
   docOrderOf,
   orderLabel,
+  EMPTY_OVERRIDE,
+  isEmptyOverride,
+  ORDER_SCHEMES,
   type BookTemplateOverride,
   type TemplateDoc,
   type UserTemplate,
@@ -77,8 +80,8 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
   const fail = (text: string) => setNote({ text, error: true });
   const ok = (text: string) => setNote({ text });
 
-  const save = async (docs: TemplateDoc[], name = t.name, print = t.print) => {
-    const next: UserTemplate = { ...t, name, docs, print };
+  const save = async (docs: TemplateDoc[], name = t.name, print = t.print, docOrder = t.docOrder) => {
+    const next: UserTemplate = { ...t, name, docs, print, ...(docOrder?.length ? { docOrder } : {}) };
     const errors = validateTemplate(next);
     if (errors.length) {
       fail(errors[0]);
@@ -115,8 +118,8 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
   };
   /** Выбор формы документа: «по набору» или конкретный набор. */
   const formSelect = (doc: FormDoc, label: string) => (
-    <label className="setting-option">
-      {label}{" "}
+    <label className="tpl-field">
+      {label}
       <select value={t.print.forms?.[doc] ?? ""} onChange={(e) => void change((x) => withDocForm(x, doc, (e.target.value || null) as FormSet | null))}>
         <option value="">по набору ({FORM_SET_LABELS[t.print.formSet ?? "sbd"]})</option>
         {FORM_SETS.map((s) => (
@@ -148,13 +151,49 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
   const patch = (i: number, p: Partial<Extract<TemplateDoc, { kind: "custom" }>>) =>
     void save(t.docs.map((d, k) => (k === i && d.kind === "custom" ? { ...d, ...p } : d)));
 
-  const builtinMissing = PRINT_KINDS.filter((k) => !t.docs.some((d) => d.kind === "builtin" && d.doc === k));
-  const move = (i: number, dir: -1 | 1) => {
+  // 0.52.10: состав, порядок и п.4 — одним списком. Встроенный шаблон книги — правки хранятся в книге (без копии),
+  // свой шаблон — в самом шаблоне.
+  const forBook = ctx.template.id === t.id;
+  const viaBook = readOnly && forBook && !!ctx.saveBookOverride;
+  const canList = !readOnly || viaBook;
+  const o: BookTemplateOverride = ctx.bookOverride ?? EMPTY_OVERRIDE;
+  const saveO = (next: BookTemplateOverride, text = "Сохранено в книге") =>
+    ctx.saveBookOverride!(isEmptyOverride(next) ? null : next).then(
+      () => ok(text),
+      (e: Error) => fail(e.message),
+    );
+  const view = viaBook ? ctx.template : t;
+  const order = docOrderOf(view);
+  const docOf = (k: string) => view.docs.find((d) => docKey(d) === k);
+  const indexOf = (k: string) => t.docs.findIndex((d) => docKey(d) === k);
+  const builtinMissing = PRINT_KINDS.filter((k) => !view.docs.some((d) => d.kind === "builtin" && d.doc === k));
+  const moveKey = (i: number, dir: -1 | 1) => {
     const j = i + dir;
-    if (j < 0 || j >= t.docs.length) return;
-    const docs = [...t.docs];
-    [docs[i], docs[j]] = [docs[j], docs[i]];
-    void save(docs);
+    if (j < 0 || j >= order.length) return;
+    const next = [...order];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    if (viaBook) return void saveO({ ...o, order: next });
+    const rank = new Map(next.map((k, n) => [k, n]));
+    void save(
+      [...t.docs].sort((a, b) => (rank.get(docKey(a)) ?? 999) - (rank.get(docKey(b)) ?? 999)),
+      t.name,
+      t.print,
+      next,
+    );
+  };
+  const removeKey = (k: string) => {
+    if (!viaBook) return void save(t.docs.filter((d) => docKey(d) !== k));
+    if (t.docs.some((d) => docKey(d) === k)) return void saveO({ ...o, off: [...o.off, k] });
+    void saveO({ ...o, add: o.add.filter((x) => x !== k) });
+  };
+  const addBuiltin = (k: PrintKind) => {
+    if (!viaBook) return void save([...t.docs, { kind: "builtin", doc: k, form: null }]);
+    if (o.off.includes(k)) return void saveO({ ...o, off: o.off.filter((x) => x !== k) });
+    void saveO({ ...o, add: [...o.add, k] });
+  };
+  const setSchemeEach = (each: boolean) => {
+    if (!viaBook) return void save(t.docs, t.name, { ...t.print, schemeEach: each });
+    void saveO({ ...o, schemeEach: each === (t.print.schemeEach ?? false) ? null : each });
   };
   const setForm = async (i: number, file: File | undefined) => {
     if (!file) return;
@@ -199,346 +238,401 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
     }
   };
 
-  return (
-    <main className="content settings">
-      <h2 className="app-title">Редактор шаблонов</h2>
-      <p className="muted">Шаблоны хранятся на этом компьютере и доступны в любой книге. В книге запоминается выбранный шаблон.</p>
-      <div className="row-actions">
-        <select
-          value={t.id}
-          onChange={(e) => {
-            setEditId(e.target.value);
-            setMarkup(null);
-            setNote(null);
-          }}
-          aria-label="Шаблон"
-        >
-          {ctx.list.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <button className="btn" onClick={() => onChoose(t.id)} disabled={ctx.template.id === t.id}>
-          {ctx.template.id === t.id ? "Выбран для книги" : "Выбрать для книги"}
-        </button>
-      </div>
-      {ctx.template.id === t.id && ctx.saveBookOverride && <BookOverride raw={t} />}
-      <div className="row-actions">
-        <input placeholder="Имя нового шаблона" value={newName} onChange={(e) => setNewName(e.target.value)} />
-        <button className="btn" onClick={() => void create()}>
-          Новый
-        </button>
-        <button className="btn" onClick={() => void create(t.id)}>
-          Копия
-        </button>
-      </div>
-      {!readOnly && (
-        <div className="row-actions">
-          <input
-            aria-label="Имя шаблона"
-            defaultValue={t.name}
-            key={t.id}
-            onBlur={(e) => e.target.value.trim() !== t.name && void save(t.docs, e.target.value.trim())}
-          />
-          <button
-            className="btn btn-danger"
-            onClick={() =>
-              setConfirm({ text: `Удалить шаблон «${t.name}» вместе с его формами? Это не отменить — сначала можно «Выгрузить».`, run: () => void remove() })
-            }
-          >
-            Удалить
-          </button>
+  /** Действия своего документа шаблона (форма, образец), по номеру в шаблоне; у добавленного книгой — нет. */
+  const docMenu = (d: TemplateDoc, i: number) =>
+    i < 0 || readOnly ? null : (
+      <details className="tpl-more">
+        <summary className="btn" aria-label={`Ещё для «${docLabel(d)}»`}>
+          Форма…
+        </summary>
+        <div className="tpl-more-menu">
+          <label className="btn">
+            Загрузить форму
+            <input
+              type="file"
+              accept={FORM_ACCEPT}
+              hidden
+              onChange={(e) => {
+                void setForm(i, e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <label className="btn" title="Заполненный документ заказчика по акту — программа сама расставит метки">
+            По образцу
+            <input
+              type="file"
+              accept={FORM_ACCEPT}
+              hidden
+              onChange={(e) => {
+                void startMarkup(i, e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {d.form && (
+            <a className="btn" href={`/api/templates/${t.id}/forms/${d.form.file}`} download={d.form.original || undefined}>
+              Скачать форму
+            </a>
+          )}
+          {d.kind === "builtin" && isProtoKind(d.doc) && (
+            <a
+              className="btn"
+              href={`/api/forms/sample/${d.doc}`}
+              download
+              title="Форма с метками — откройте в Word, поправьте и загрузите кнопкой «Загрузить форму»"
+            >
+              Образец .docx
+            </a>
+          )}
+          {d.form && d.kind === "builtin" && (
+            <button className="btn" onClick={() => void save(t.docs.map((x, k) => (k === i ? { ...x, form: null } : x)))}>
+              Встроенная форма
+            </button>
+          )}
         </div>
-      )}
-      <div className="row-actions">
-        {/* 0.46: выгрузить можно любой шаблон, и встроенный, — файл для других инженеров (у них он загрузится копией). */}
-        <a className="btn" href={`/api/templates/${t.id}/export`} download title="Файл .idk-template с формами — передать другому инженеру">
-          Выгрузить «{t.name}»
-        </a>
-        <label className="btn">
-          Загрузить шаблон (.idk-template)
-          <input
-            type="file"
-            accept=".idk-template"
-            hidden
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (!f) return;
-              const r = await guard(importTemplate(f), fail);
-              if (r) {
-                ctx.reload();
-                setEditId(r.id);
-                ok(`Загружен шаблон «${r.name}»`);
-              }
+      </details>
+    );
+
+  return (
+    <main className="content settings tpl-ed">
+      <header className="tpl-head">
+        <h2 className="app-title">Шаблоны документов</h2>
+        <p className="muted">Шаблоны хранятся на этом компьютере и доступны в любой книге. В книге запоминается выбранный шаблон и её настройки.</p>
+      </header>
+
+      <section className="tpl-card" aria-label="Шаблон">
+        <h3>Шаблон</h3>
+        <div className="tpl-line">
+          <select
+            className="tpl-select"
+            value={t.id}
+            onChange={(e) => {
+              setEditId(e.target.value);
+              setMarkup(null);
+              setNote(null);
             }}
-          />
-        </label>
-      </div>
-      {readOnly && (
-        <p className="notice">
-          «{t.name}» — встроенный шаблон: он не меняется и не удаляется, его можно выгрузить для другого инженера. Выбор набора и форм ниже создаст копию с этой
-          настройкой; «Копия» — просто копия.
-        </p>
-      )}
-
-      <FormUpload
-        t={t}
-        state={state}
-        onTemplate={(id) => {
-          ctx.reload();
-          setEditId(id);
-        }}
-        onDone={(text, error) => setNote({ text, error })}
-      />
-
-      <h3 className="tools-title">Набор форм и нумерация</h3>
-      <div className="row-actions">
-        <label className="setting-option">
-          Набор{" "}
-          <select aria-label="Набор форм" value={t.print.formSet ?? "sbd"} onChange={(e) => void change((x) => withFormSet(x, e.target.value as FormSet))}>
-            {FORM_SETS.map((s) => (
-              <option key={s} value={s}>
-                {FORM_SET_LABELS[s]}
+            aria-label="Шаблон"
+          >
+            {ctx.list.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+                {x.id === ctx.template.id ? " — книга" : ""}
               </option>
             ))}
           </select>
-        </label>
-        {formSelect("registry", "Реестр ИД:")}
-      </div>
-      <p className="muted">«СБД» — номера «акт.АОСР», «акт.РИМ»… «ТИ» — АОСР без суффикса, «акт.РМ», «акт.РП», «акт.ВД», «акт.КЖ», «акт.П».</p>
-
-      <h3 className="tools-title">Документы шаблона</h3>
-      {!readOnly && (
-        <div className="row-actions">
-          <button
-            className="btn"
-            aria-expanded={picker}
-            onClick={() => setPicker(!picker)}
-            disabled={!catalog}
-            title={catalog ? undefined : "Справочник не загружен — запустите сервер"}
-          >
-            Из справочника{picker ? " ▴" : " ▾"}
+          <button className={forBook ? "btn" : "btn btn-primary"} onClick={() => onChoose(t.id)} disabled={forBook}>
+            {forBook ? "Выбран для книги" : "Выбрать для книги"}
           </button>
+          {!readOnly && (
+            <>
+              <input
+                className="tpl-input"
+                aria-label="Имя шаблона"
+                defaultValue={t.name}
+                key={t.id}
+                onBlur={(e) => e.target.value.trim() !== t.name && void save(t.docs, e.target.value.trim())}
+              />
+              <button
+                className="btn btn-danger"
+                onClick={() =>
+                  setConfirm({
+                    text: `Удалить шаблон «${t.name}» вместе с его формами? Это не отменить — сначала можно «Выгрузить».`,
+                    run: () => void remove(),
+                  })
+                }
+              >
+                Удалить
+              </button>
+            </>
+          )}
         </div>
-      )}
-      {picker && catalog && !readOnly && <CatalogPicker catalog={catalog} template={t} onApply={(next) => void save(next.docs)} />}
-      <ul className="list tpl-docs">
-        {t.docs.map((d, i) => (
-          <li key={d.kind === "builtin" ? d.doc : d.code}>
-            <div className="tpl-doc-title">
-              <b>{docLabel(d)}</b>
-              {d.kind === "custom" && <span className="muted"> · код {d.code}</span>}
-              <span className="muted">
-                {" "}
-                ·{" "}
-                {d.kind === "custom" && d.scan
-                  ? "скан"
-                  : `форма: ${d.form ? `своя (${d.form.original || d.form.type})` : d.kind === "builtin" ? "встроенная" : "не загружена"}`}
-              </span>
-              {d.kind === "custom" && <span className="muted"> · {d.scope === "kit" ? "на комплект" : "на акт"}</span>}
-              {(d.works?.length ?? 0) > 0 && <div className="muted tpl-doc-works">Виды работ: {workNames(d.works).join("; ")}</div>}
-            </div>
-            {d.kind === "custom" && !readOnly && (
-              <div className="row-actions">
-                <label className="setting-option">
-                  <input type="checkbox" checked={!!d.scan} onChange={(e) => patch(i, { scan: e.target.checked })} /> скан (без формы)
-                </label>
-                <select aria-label="На акт или на комплект" value={d.scope ?? "act"} onChange={(e) => patch(i, { scope: e.target.value as "act" | "kit" })}>
-                  <option value="act">на акт</option>
-                  <option value="kit">на комплект</option>
-                </select>
-              </div>
-            )}
-            {d.kind === "builtin" && FORM_DOC_OF[d.doc] && !d.form && (
-              <div className="row-actions">
-                {formSelect(FORM_DOC_OF[d.doc]!, "Форма:")}
-                {d.doc === "kj" && (t.print.forms?.kj ?? t.print.formSet) === "ti" && (
-                  <label className="setting-option">
-                    Запас, %{" "}
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      style={{ width: "5em" }}
-                      defaultValue={t.print.kjReserve ?? 2}
-                      key={`${t.id}-res`}
-                      onBlur={(e) => {
-                        const v = Number(e.target.value);
-                        if (Number.isFinite(v) && v !== (t.print.kjReserve ?? 2)) void change((x) => withReserve(x, v));
-                      }}
-                    />
-                  </label>
-                )}
-                {d.doc === "kj" && (t.print.forms?.kj ?? t.print.formSet) !== "sbd" && (
-                  <label className="setting-option" title="Итоги и строки «в т.ч. <марка>»; длины кабелей в строках — как в книге">
-                    Знаков после запятой в итогах{" "}
-                    <select
-                      value={t.print.kjDecimals ?? ""}
-                      onChange={(e) => void change((x) => withDecimals(x, e.target.value === "" ? null : Number(e.target.value)))}
-                    >
-                      <option value="">как посчитано (запас — до целого)</option>
-                      <option value="0">0 — целые</option>
-                      <option value="1">1 — 0,0</option>
-                      <option value="2">2 — 0,00</option>
-                      <option value="3">3 — 0,000</option>
-                    </select>
-                  </label>
-                )}
-              </div>
-            )}
-            {d.kind === "builtin" &&
-              !d.form &&
-              (() => {
-                const key = blankKeyFor(d.doc, t.print);
-                return key ? (
-                  <BlankEditor blankKey={key} value={t.print.blanks?.[key] ?? null} onChange={(v) => void change((x) => withBlank(x, key, v))} />
-                ) : null;
-              })()}
-            {d.kind === "builtin" &&
-              !d.form &&
-              (() => {
-                const key = styleKeyFor(d.doc, t.print);
-                return key ? (
-                  <StyleEditor
-                    styleKey={key}
-                    doc={d.doc}
-                    value={t.print.styles?.[key] ?? null}
-                    state={state}
-                    template={template}
-                    options={t.print}
-                    mode={kamWordKind(d.doc, t.print) ? "word" : "html"}
-                    label={kamWordKind(d.doc, t.print) ? `${BUILTIN_DOC_LABELS[d.doc]} («Камчатка», Word)` : undefined}
-                    onSave={(v) => change((x) => withStyle(x, key, v))}
-                  />
-                ) : null;
-              })()}
-            {d.form &&
-              (() => {
-                // 0.50: своя форма Word/Excel — шрифт, размер, значения, поля и ориентация поверх файла формы.
-                const key = formStyleKey(d);
-                return (
-                  <StyleEditor
-                    styleKey={key}
-                    doc={d.kind === "builtin" ? d.doc : null}
-                    value={t.print.styles?.[key] ?? null}
-                    state={state}
-                    template={template}
-                    options={t.print}
-                    mode={d.form.type === "docx" ? "word" : "excel"}
-                    form={{ templateId: t.id, key: d.kind === "builtin" ? d.doc : d.code }}
-                    onSave={(v) => change((x) => withStyle(x, key, v))}
-                  />
-                );
-              })()}
-            {d.kind === "builtin" && d.doc === "aosr" && (
-              <fieldset className="setting" disabled={readOnly}>
-                <legend>П.4: «Исполнительная схема» перед номером схемы</legend>
-                {[
-                  { each: false, label: "Только перед первой схемой", note: "Как в образце СБД: «Исполнительная схема №1. …; №2. …»" },
-                  { each: true, label: "Перед каждой схемой", note: "«Исполнительная схема №1. …; Исполнительная схема №2. …»" },
-                ].map((o) => (
-                  <label key={String(o.each)} className="setting-option">
-                    <input
-                      type="radio"
-                      name={`schemeEach-${t.id}`}
-                      checked={(t.print?.schemeEach ?? false) === o.each}
-                      onChange={() => void save(t.docs, t.name, { ...t.print, schemeEach: o.each })}
-                    />
-                    <span>
-                      <b>{o.label}</b>
-                      <br />
-                      <span className="muted">{o.note}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            {!readOnly && (
-              <div className="row-actions">
-                <button className="btn" onClick={() => move(i, -1)} aria-label="Выше">
+        <div className="tpl-line">
+          <input className="tpl-input" placeholder="Имя нового шаблона" value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <button className="btn" onClick={() => void create()}>
+            Новый
+          </button>
+          <button className="btn" onClick={() => void create(t.id)}>
+            Копия
+          </button>
+          <span className="tpl-gap" />
+          {/* 0.46: выгрузить можно любой шаблон, и встроенный, — файл для других инженеров (у них он загрузится копией). */}
+          <a className="btn" href={`/api/templates/${t.id}/export`} download title="Файл .idk-template с формами — передать другому инженеру">
+            Выгрузить
+          </a>
+          <label className="btn">
+            Загрузить .idk-template
+            <input
+              type="file"
+              accept=".idk-template"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                const r = await guard(importTemplate(f), fail);
+                if (r) {
+                  ctx.reload();
+                  setEditId(r.id);
+                  ok(`Загружен шаблон «${r.name}»`);
+                }
+              }}
+            />
+          </label>
+        </div>
+        {readOnly && (
+          <p className="muted tpl-hint">
+            «{t.name}» — встроенный: обновляется с программой.{" "}
+            {viaBook
+              ? "Состав и порядок документов, п.4 и тексты ниже сохраняются в этой книге, копия не нужна. Форма, бланк и оформление документа создадут копию шаблона."
+              : forBook
+                ? ""
+                : "Выберите его для книги, чтобы настроить состав документов этой книги."}
+          </p>
+        )}
+      </section>
+
+      <section className="tpl-card" aria-label="Набор форм и нумерация">
+        <h3>Набор форм и нумерация</h3>
+        <div className="tpl-line">
+          <label className="tpl-field">
+            Набор
+            <select aria-label="Набор форм" value={t.print.formSet ?? "sbd"} onChange={(e) => void change((x) => withFormSet(x, e.target.value as FormSet))}>
+              {FORM_SETS.map((s) => (
+                <option key={s} value={s}>
+                  {FORM_SET_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {formSelect("registry", "Реестр ИД")}
+        </div>
+        <p className="muted tpl-hint">«СБД» — номера «акт.АОСР», «акт.РИМ»… «ТИ» — АОСР без суффикса, «акт.РМ», «акт.РП», «акт.ВД», «акт.КЖ», «акт.П».</p>
+      </section>
+
+      <section className="tpl-card" aria-label="Документы акта">
+        <h3>Документы акта</h3>
+        <p className="muted tpl-hint">
+          Сверху вниз — порядок в реестре ИД, в собранном комплекте и кнопок в карточке акта. Исполнительные схемы и документы качества тоже двигаются.
+          {viaBook && " Изменения — для этой книги."}
+        </p>
+        {!readOnly && (
+          <div className="tpl-line">
+            <button
+              className="btn"
+              aria-expanded={picker}
+              onClick={() => setPicker(!picker)}
+              disabled={!catalog}
+              title={catalog ? undefined : "Справочник не загружен — запустите сервер"}
+            >
+              Из справочника{picker ? " ▴" : " ▾"}
+            </button>
+          </div>
+        )}
+        {picker && catalog && !readOnly && <CatalogPicker catalog={catalog} template={t} onApply={(next) => void save(next.docs)} />}
+        <ol className="tpl-docs">
+          {order.map((k, n) => {
+            const d = docOf(k);
+            const i = indexOf(k);
+            const arrows = canList && (
+              <div className="tpl-move">
+                <button className="btn btn-icon" onClick={() => moveKey(n, -1)} disabled={n === 0} aria-label={`${orderLabel(view, k)} — выше`}>
                   ↑
                 </button>
-                <button className="btn" onClick={() => move(i, 1)} aria-label="Ниже">
+                <button className="btn btn-icon" onClick={() => moveKey(n, 1)} disabled={n === order.length - 1} aria-label={`${orderLabel(view, k)} — ниже`}>
                   ↓
                 </button>
-                <label className="btn">
-                  Загрузить форму
-                  <input
-                    type="file"
-                    accept={FORM_ACCEPT}
-                    hidden
-                    onChange={(e) => {
-                      void setForm(i, e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                <label className="btn">
-                  По образцу
-                  <input
-                    type="file"
-                    accept={FORM_ACCEPT}
-                    hidden
-                    onChange={(e) => {
-                      void startMarkup(i, e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {d.form && (
-                  <a className="btn" href={`/api/templates/${t.id}/forms/${d.form.file}`} download={d.form.original || undefined}>
-                    Скачать форму
-                  </a>
-                )}
-                {d.kind === "builtin" && isProtoKind(d.doc) && (
-                  <a
-                    className="btn"
-                    href={`/api/forms/sample/${d.doc}`}
-                    download
-                    title="Форма с метками — откройте в Word, поправьте и загрузите кнопкой «Загрузить форму»"
-                  >
-                    Образец .docx
-                  </a>
-                )}
-                {d.form && d.kind === "builtin" && (
-                  <button className="btn" onClick={() => void save(t.docs.map((x, k) => (k === i ? { ...x, form: null } : x)))}>
-                    Встроенная
-                  </button>
-                )}
-                <button
-                  className="btn btn-danger"
-                  onClick={() =>
-                    setConfirm({
-                      text: `Убрать «${docLabel(d)}» из шаблона${d.form ? " вместе с его формой" : ""}?`,
-                      run: () => void save(t.docs.filter((_, k) => k !== i)),
-                    })
-                  }
-                >
-                  Убрать
-                </button>
               </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {!readOnly && (
-        <>
-          {builtinMissing.length > 0 && (
-            <div className="row-actions">
-              <span className="muted">Добавить встроенный:</span>
-              {builtinMissing.map((k: PrintKind) => (
-                <button key={k} className="btn" onClick={() => void save([...t.docs, { kind: "builtin", doc: k, form: null }])}>
-                  {BUILTIN_DOC_LABELS[k]}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="row-actions">
-            <input placeholder="Свой документ: название" value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} />
-            <input placeholder="Код (АГИ)" size={8} value={custom.code} onChange={(e) => setCustom({ ...custom, code: e.target.value })} />
+            );
+            if (!d)
+              return (
+                <li key={k} className="tpl-doc tpl-doc-pseudo">
+                  {arrows}
+                  <div className="tpl-doc-main">
+                    <div className="tpl-doc-title">
+                      <b>{orderLabel(view, k)}</b>
+                      <span className="tpl-tag">{k === ORDER_SCHEMES ? "строки «Схемы» акта" : "паспорта и сертификаты материалов акта"}</span>
+                    </div>
+                  </div>
+                </li>
+              );
+            const blankKey = d.kind === "builtin" && !d.form ? blankKeyFor(d.doc, t.print) : null;
+            const styleKey = d.kind === "builtin" && !d.form ? styleKeyFor(d.doc, t.print) : null;
+            return (
+              <li key={k} className="tpl-doc">
+                {arrows}
+                <div className="tpl-doc-main">
+                  <div className="tpl-doc-title">
+                    <b>{docLabel(d)}</b>
+                    <span className="tpl-tag">
+                      {d.kind === "custom" && d.scan
+                        ? "скан"
+                        : `форма: ${d.form ? `своя (${d.form.original || d.form.type})` : d.kind === "builtin" ? "встроенная" : "не загружена"}`}
+                    </span>
+                    {d.kind === "custom" && <span className="tpl-tag">код {d.code}</span>}
+                    {d.kind === "custom" && <span className="tpl-tag">{d.scope === "kit" ? "на комплект" : "на акт"}</span>}
+                    {i < 0 && <span className="tpl-tag tpl-tag-book">добавлен в книге</span>}
+                  </div>
+                  {(d.works?.length ?? 0) > 0 && <div className="muted tpl-doc-works">Виды работ: {workNames(d.works).join("; ")}</div>}
+                  <div className="tpl-opts">
+                    {d.kind === "custom" && !readOnly && (
+                      <>
+                        <label className="tpl-field">
+                          <input type="checkbox" checked={!!d.scan} onChange={(e) => patch(i, { scan: e.target.checked })} /> скан (без формы)
+                        </label>
+                        <select
+                          aria-label="На акт или на комплект"
+                          value={d.scope ?? "act"}
+                          onChange={(e) => patch(i, { scope: e.target.value as "act" | "kit" })}
+                        >
+                          <option value="act">на акт</option>
+                          <option value="kit">на комплект</option>
+                        </select>
+                      </>
+                    )}
+                    {d.kind === "builtin" && FORM_DOC_OF[d.doc] && !d.form && formSelect(FORM_DOC_OF[d.doc]!, "Форма")}
+                    {d.kind === "builtin" && d.doc === "kj" && !d.form && (t.print.forms?.kj ?? t.print.formSet) === "ti" && (
+                      <label className="tpl-field">
+                        Запас, %
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          className="tpl-num"
+                          defaultValue={t.print.kjReserve ?? 2}
+                          key={`${t.id}-res`}
+                          onBlur={(e) => {
+                            const v = Number(e.target.value);
+                            if (Number.isFinite(v) && v !== (t.print.kjReserve ?? 2)) void change((x) => withReserve(x, v));
+                          }}
+                        />
+                      </label>
+                    )}
+                    {d.kind === "builtin" && d.doc === "kj" && !d.form && (t.print.forms?.kj ?? t.print.formSet) !== "sbd" && (
+                      <label className="tpl-field" title="Итоги и строки «в т.ч. <марка>»; длины кабелей в строках — как в книге">
+                        Знаков в итогах
+                        <select
+                          value={t.print.kjDecimals ?? ""}
+                          onChange={(e) => void change((x) => withDecimals(x, e.target.value === "" ? null : Number(e.target.value)))}
+                        >
+                          <option value="">как посчитано</option>
+                          <option value="0">0 — целые</option>
+                          <option value="1">1 — 0,0</option>
+                          <option value="2">2 — 0,00</option>
+                          <option value="3">3 — 0,000</option>
+                        </select>
+                      </label>
+                    )}
+                    {d.kind === "builtin" && d.doc === "aosr" && (
+                      <div className="tpl-seg" role="radiogroup" aria-label="П.4: «Исполнительная схема» перед номером схемы">
+                        <span className="tpl-seg-label">П.4 «Исполнительная схема»</span>
+                        {[
+                          { each: false, label: "перед первой", note: "Как в образце СБД: «Исполнительная схема №1. …; №2. …»" },
+                          { each: true, label: "перед каждой", note: "«Исполнительная схема №1. …; Исполнительная схема №2. …»" },
+                        ].map((x) => (
+                          <label key={String(x.each)} className={(view.print?.schemeEach ?? false) === x.each ? "tpl-seg-on" : undefined} title={x.note}>
+                            <input
+                              type="radio"
+                              name={`schemeEach-${t.id}`}
+                              checked={(view.print?.schemeEach ?? false) === x.each}
+                              disabled={!canList}
+                              onChange={() => setSchemeEach(x.each)}
+                            />
+                            {x.label}
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="tpl-actions">
+                    {blankKey && (
+                      <BlankEditor
+                        blankKey={blankKey}
+                        value={t.print.blanks?.[blankKey] ?? null}
+                        onChange={(v) => void change((x) => withBlank(x, blankKey, v))}
+                      />
+                    )}
+                    {d.kind === "builtin" && styleKey && (
+                      <StyleEditor
+                        styleKey={styleKey}
+                        doc={d.doc}
+                        value={t.print.styles?.[styleKey] ?? null}
+                        state={state}
+                        template={template}
+                        options={t.print}
+                        mode={kamWordKind(d.doc, t.print) ? "word" : "html"}
+                        label={kamWordKind(d.doc, t.print) ? `${BUILTIN_DOC_LABELS[d.doc]} («Камчатка», Word)` : undefined}
+                        onSave={(v) => change((x) => withStyle(x, styleKey, v))}
+                      />
+                    )}
+                    {d.form &&
+                      (() => {
+                        // 0.50: своя форма Word/Excel — шрифт, размер, значения, поля и ориентация поверх файла формы.
+                        const key = formStyleKey(d);
+                        return (
+                          <StyleEditor
+                            styleKey={key}
+                            doc={d.kind === "builtin" ? d.doc : null}
+                            value={t.print.styles?.[key] ?? null}
+                            state={state}
+                            template={template}
+                            options={t.print}
+                            mode={d.form.type === "docx" ? "word" : "excel"}
+                            form={{ templateId: t.id, key: d.kind === "builtin" ? d.doc : d.code }}
+                            onSave={(v) => change((x) => withStyle(x, key, v))}
+                          />
+                        );
+                      })()}
+                    {docMenu(d, i)}
+                    {canList && (
+                      <button
+                        className="btn btn-link tpl-remove"
+                        onClick={() =>
+                          setConfirm({
+                            text: `Убрать «${docLabel(d)}»${viaBook ? " из документов этой книги" : ` из шаблона${d.form ? " вместе с его формой" : ""}`}?`,
+                            run: () => removeKey(k),
+                          })
+                        }
+                      >
+                        Убрать
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {canList && builtinMissing.length > 0 && (
+          <div className="tpl-add">
+            <span className="muted">Добавить:</span>
+            {builtinMissing.map((k: PrintKind) => (
+              <button key={k} className="chip" onClick={() => addBuiltin(k)} title={BUILTIN_DOC_LABELS[k]}>
+                + {BUILTIN_DOC_LABELS[k]}
+              </button>
+            ))}
+          </div>
+        )}
+        {viaBook && !isEmptyOverride({ ...o, texts: {} }) && (
+          <button className="btn btn-link" onClick={() => void saveO({ ...EMPTY_OVERRIDE, texts: o.texts }, "Документы — как в шаблоне")}>
+            Документы как в шаблоне «{t.name}»
+          </button>
+        )}
+        {!readOnly && (
+          <div className="tpl-line tpl-custom">
+            <input
+              className="tpl-input"
+              placeholder="Свой документ: название"
+              value={custom.name}
+              onChange={(e) => setCustom({ ...custom, name: e.target.value })}
+            />
+            <input
+              className="tpl-input tpl-input-s"
+              placeholder="Код (АГИ)"
+              value={custom.code}
+              onChange={(e) => setCustom({ ...custom, code: e.target.value })}
+            />
             <button
               className="btn"
               onClick={async () => {
@@ -548,10 +642,8 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
             >
               Добавить свой документ
             </button>
-          </div>
-          <div className="row-actions">
-            <label>
-              Образец заполнен по акту{" "}
+            <label className="tpl-field">
+              Образец заполнен по акту
               <select value={markupAct} onChange={(e) => setMarkupAct(e.target.value)}>
                 <option value="">— выберите акт —</option>
                 {acts.map((a) => (
@@ -562,8 +654,30 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
               </select>
             </label>
           </div>
-        </>
+        )}
+      </section>
+
+      {forBook && ctx.saveBookOverride && (
+        <TextsEditor
+          set={view.print.formSet ?? "sbd"}
+          template={t.print.texts ?? {}}
+          texts={o.texts}
+          onSave={(texts) => void saveO({ ...o, texts }, "Текст сохранён в книге")}
+        />
       )}
+
+      <section className="tpl-card" aria-label="Формы заказчика">
+        <FormUpload
+          t={t}
+          state={state}
+          onTemplate={(id) => {
+            ctx.reload();
+            setEditId(id);
+          }}
+          onDone={(text, error) => setNote({ text, error })}
+        />
+      </section>
+
       {markup && (
         <div className="confirm" role="alertdialog" aria-label="Разметка по образцу">
           <p>
@@ -576,8 +690,8 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
                 value={a.chosen}
                 onChange={(e) => setMarkup({ ...markup, ambiguous: markup.ambiguous.map((x) => (x.id === a.id ? { ...x, chosen: e.target.value } : x)) })}
               >
-                {a.options.map((o) => (
-                  <option key={o} value={o}>{`{${o}}`}</option>
+                {a.options.map((x) => (
+                  <option key={x} value={x}>{`{${x}}`}</option>
                 ))}
               </select>
             </label>
@@ -616,7 +730,7 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
         </div>
       )}
       {note && (
-        <p className={note.error ? "error" : "notice"} role="status">
+        <p className={note.error ? "error tpl-note" : "notice tpl-note"} role="status">
           {note.text}
         </p>
       )}
@@ -625,99 +739,56 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
 }
 
 /**
- * 0.52.7: «Для этой книги» — состав документов и «Исполнительная схема» в п.4 АОСР поверх шаблона книги. Копия шаблона
- * не нужна: встроенный «ТИ», «Камчатка» или «СБД» остаётся встроенным и получает исправления новых версий.
+ * 0.52.10: «Тексты документов» — постоянные тексты (п.3 и п.4 АОСР ссылкой на реестры, наименование ВД) для этой книги.
+ * Пусто — текст шаблона или по умолчанию набора форм.
  */
-function BookOverride({ raw }: { raw: UserTemplate }) {
-  const ctx = useContext(UserTemplateContext);
-  const [error, setError] = useState("");
-  const o: BookTemplateOverride = ctx.bookOverride ?? { off: [], add: [], schemeEach: null, order: [] };
-  const save = (next: BookTemplateOverride) => {
-    setError("");
-    const empty = !next.off.length && !next.add.length && next.schemeEach === null && !next.order.length;
-    ctx.saveBookOverride!(empty ? null : next).catch((e: Error) => setError(e.message));
-  };
-  const own = raw.docs.map((d) => ({ key: docKey(d), label: docLabel(d), inTemplate: true }));
-  const extra = BOOK_ADDABLE.filter((k) => !own.some((d) => d.key === k)).map((k) => ({ key: k, label: BUILTIN_DOC_LABELS[k], inTemplate: false }));
-  const on = (d: { key: string; inTemplate: boolean }) => (d.inTemplate ? !o.off.includes(d.key) : o.add.includes(d.key as PrintKind));
-  const toggle = (d: { key: string; inTemplate: boolean }) =>
-    save(
-      d.inTemplate
-        ? { ...o, off: on(d) ? [...o.off, d.key] : o.off.filter((k) => k !== d.key) }
-        : { ...o, add: on(d) ? o.add.filter((k) => k !== d.key) : [...o.add, d.key as PrintKind] },
-    );
-  const each = o.schemeEach ?? raw.print?.schemeEach ?? false;
-  const order = docOrderOf(ctx.template);
-  const move = (i: number, d: -1 | 1) => {
-    const next = [...order];
-    [next[i], next[i + d]] = [next[i + d]!, next[i]!];
-    save({ ...o, order: next });
-  };
+function TextsEditor({
+  set,
+  template,
+  texts,
+  onSave,
+}: {
+  set: FormSet;
+  template: Record<string, string>;
+  texts: Record<string, string>;
+  onSave(texts: Record<string, string>): void;
+}) {
   return (
-    <fieldset className="setting book-override">
-      <legend>Для этой книги — без копии шаблона</legend>
-      <p className="muted">
-        Документы и п.4 АОСР этой книги. Шаблон «{raw.name}» не меняется и получает исправления новых версий программы; настройки хранятся в книге.
+    <section className="tpl-card" aria-label="Тексты документов">
+      <h3>Тексты документов</h3>
+      <p className="muted tpl-hint">
+        Постоянные тексты для этой книги. Пусто — по умолчанию набора форм. Подстановки в фигурных скобках программа заменит номерами документов акта. Их можно
+        поменять и в «Помощнике»: «в п.3 пиши “…”».
       </p>
-      <div className="book-override-docs">
-        {[...own, ...extra].map((d) => (
-          <label key={d.key} className={d.inTemplate ? undefined : "muted"}>
-            <input type="checkbox" checked={on(d)} onChange={() => toggle(d)} /> {d.label}
-            {!d.inTemplate && " (добавить)"}
-          </label>
-        ))}
+      <div className="tpl-texts">
+        {DOC_TEXTS.map((d) => {
+          const own = texts[d.key] ?? "";
+          const base = template[d.key]?.trim() || d.def(set);
+          return (
+            <label key={d.key} className="tpl-text">
+              <span className="tpl-text-label">{d.label}</span>
+              <textarea
+                key={`${d.key}:${own}`}
+                rows={2}
+                defaultValue={own}
+                placeholder={base}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v === own.trim()) return;
+                  const next = { ...texts };
+                  if (v && v !== base) next[d.key] = v;
+                  else delete next[d.key];
+                  onSave(next);
+                }}
+              />
+              <span className="muted tpl-text-foot">
+                {d.vars.length > 0 && <>Подстановки: {d.vars.join(", ")}. </>}
+                {own ? "Свой текст книги — очистите поле, чтобы вернуть текст по умолчанию." : "Сейчас — по умолчанию (серым в поле)."}
+              </span>
+            </label>
+          );
+        })}
       </div>
-      <p>
-        П.4 АОСР, «Исполнительная схема»:{" "}
-        <label>
-          <input
-            type="radio"
-            name="book-scheme-each"
-            checked={!each}
-            onChange={() => save({ ...o, schemeEach: (raw.print?.schemeEach ?? false) === false ? null : false })}
-          />{" "}
-          только перед первой схемой
-        </label>{" "}
-        <label>
-          <input
-            type="radio"
-            name="book-scheme-each"
-            checked={each}
-            onChange={() => save({ ...o, schemeEach: (raw.print?.schemeEach ?? false) === true ? null : true })}
-          />{" "}
-          перед каждой схемой
-        </label>
-      </p>
-      {/* 0.52.8: порядок документов акта — в реестре, в комплекте и кнопок документов акта. */}
-      <p className="book-override-sub">Порядок документов акта в реестре и комплекте</p>
-      <ol className="book-order">
-        {order.map((k, i) => (
-          <li key={k}>
-            <span>{orderLabel(ctx.template, k)}</span>
-            <button className="btn btn-ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${orderLabel(ctx.template, k)} — выше`}>
-              ↑
-            </button>
-            <button className="btn btn-ghost" disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`${orderLabel(ctx.template, k)} — ниже`}>
-              ↓
-            </button>
-          </li>
-        ))}
-      </ol>
-      {o.order.length > 0 && (
-        <button className="btn btn-link" onClick={() => save({ ...o, order: [] })}>
-          Порядок по умолчанию
-        </button>
-      )}{" "}
-      {ctx.bookOverride && (
-        <button className="btn btn-link" onClick={() => save({ off: [], add: [], schemeEach: null, order: [] })}>
-          Как в шаблоне
-        </button>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </fieldset>
+    </section>
   );
 }

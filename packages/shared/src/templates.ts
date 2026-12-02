@@ -44,6 +44,8 @@ export const PrintOptions = z.object({
   blanks: z.record(BlankSettings).default({}),
   /** 0.33: оформление документов (шрифт, размеры, поля…), ключ — как у бланков. */
   styles: z.record(DocStyle).default({}),
+  /** 0.52.10: постоянные тексты документов (ключи — DOC_TEXTS), пусто — по умолчанию набора. */
+  texts: z.record(z.string()).default({}),
 });
 export type PrintOptions = z.infer<typeof PrintOptions>;
 const OPTIONS_KEY = "idk.print";

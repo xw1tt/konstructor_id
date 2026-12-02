@@ -200,7 +200,7 @@ test("0.52.8: порядок документов акта в реестре —
   // Схемы — сразу после АОСР, документы качества — перед РИМ, КЖ — последним.
   const def = defaultDocOrder(BUILTIN_SBD);
   const order = ["aosr", "schemes", "quality", ...def.filter((k) => !["aosr", "schemes", "quality", "kj"].includes(k)), "kj"];
-  const t = applyBookOverride(BUILTIN_SBD, { off: [], add: [], schemeEach: null, order });
+  const t = applyBookOverride(BUILTIN_SBD, { off: [], add: [], schemeEach: null, order, texts: {} });
   assert.deepEqual(docOrderOf(t), order);
   const after = kinds(t);
   const at = (k: string) => after.indexOf(k);

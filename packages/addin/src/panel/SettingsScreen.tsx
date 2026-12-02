@@ -98,9 +98,17 @@ export function SettingsScreen({ state = null, assistant = null }: { state?: Boo
           {msg.text}
         </p>
       )}
-      <h3 className="tools-title">Панель</h3>
-      <p className="muted">{widthSupportText(widthSupport(typeof Office !== "undefined" ? Office : undefined))}</p>
-      <p className="muted">«Исполнительная схема» в п.4 АОСР настраивается в шаблоне: «Шаблоны ▾» → «Редактор шаблонов», рядом с документом АОСР.</p>
+      {/* 0.52.10: ширина панели — только в Excel (в окне программы её нет). */}
+      {typeof Office !== "undefined" && (
+        <>
+          <h3 className="tools-title">Панель</h3>
+          <p className="muted">{widthSupportText(widthSupport(Office))}</p>
+        </>
+      )}
+      <p className="muted">
+        Состав и порядок документов, «Исполнительная схема» в п.4 АОСР и постоянные тексты документов — на экране «Шаблоны»: «Документы акта» и «Тексты
+        документов».
+      </p>
       <ReportProblem state={state} assistant={assistant} />
     </main>
   );

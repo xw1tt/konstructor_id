@@ -1,5 +1,12 @@
 // Панель «Конструктор ИД»: разделы (листы книги), «Функционал листа», «Функционал таблицы», карточка строки.
-import { applyBookOverride, parseBookOverride, BOOK_TEMPLATE_SETTING, type BookTemplateOverride } from "@idk/shared/forms/template";
+import {
+  applyBookOverride,
+  parseBookOverride,
+  BOOK_TEMPLATE_SETTING,
+  EMPTY_OVERRIDE,
+  isEmptyOverride,
+  type BookTemplateOverride,
+} from "@idk/shared/forms/template";
 import { docIssues } from "./docCheck.ts";
 import { CellNavContext, type CellTarget } from "./cellNav.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -247,8 +254,19 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
   );
   // 0.49: действия программы для помощника — с текущими шаблоном, настройками печати и навигацией.
   useHubSync(state.book);
-  const live = useRef({ important: state.important, code: template, options, tpl: resolved.template, nav: cellNav, go: goScreen, refresh: state.refresh });
-  live.current = { important: state.important, code: template, options, tpl: resolved.template, nav: cellNav, go: goScreen, refresh: state.refresh };
+  const liveNow = {
+    important: state.important,
+    code: template,
+    options,
+    tpl: resolved.template,
+    nav: cellNav,
+    go: goScreen,
+    refresh: state.refresh,
+    override: bookOverride,
+    saveOverride: templates.saveBookOverride,
+  };
+  const live = useRef(liveNow);
+  live.current = liveNow;
   const sessionRef = useRef<AssistantSession | null>(null);
   const [assistant] = useState(() => {
     const actions = actionsKit({
@@ -264,6 +282,11 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
       },
       report: (text) => sessionRef.current?.report(text),
       refresh: () => live.current.refresh(),
+      docTexts: () => live.current.override?.texts ?? {},
+      saveDocTexts: async (texts) => {
+        const o: BookTemplateOverride = { ...(live.current.override ?? EMPTY_OVERRIDE), texts };
+        await live.current.saveOverride?.(isEmptyOverride(o) ? null : o);
+      },
     });
     const s = new AssistantSession({
       store: port,

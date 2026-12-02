@@ -35,6 +35,8 @@ test("помощник: создать комплект и задать сост
       box.s?.report(t);
     },
     refresh: () => undefined,
+    docTexts: () => ({}),
+    saveDocTexts: async () => undefined,
   });
   const queue: ChatReply[] = [
     reply("", [{ name: "list_kits", arguments: {} }]),
@@ -84,4 +86,56 @@ test("помощник: создать комплект и задать сост
   const back = await readBook(wb);
   assert.deepEqual(kitActs(back, "77").acts, []);
   assert.equal(kitActs(back, "77").kitRow, undefined);
+});
+
+test("помощник: постоянный текст п.3 АОСР → в книгу, отмена возвращает прежний", async () => {
+  const wb = new MemoryWorkbook(aov1Records() as any);
+  const port = Object.assign(wb, { isFiltered: async () => false, clearFilters: async () => undefined }) as any;
+  let texts: Record<string, string> = {};
+  const box: { s?: AssistantSession } = {};
+  const kit = actionsKit({
+    port,
+    important: defaultImportant,
+    code: () => "ti" as any,
+    options: () => PrintOptions.parse({ formSet: "ti" }),
+    template: () => BUILTIN_SBD,
+    open: () => undefined,
+    report: (t) => box.s?.report(t),
+    refresh: () => undefined,
+    docTexts: () => texts,
+    saveDocTexts: async (t) => {
+      texts = t;
+    },
+  });
+  const own = "Согласно реестру использованных материалов {РИМ}, ведомость смонтированного электрооборудования и материалов {ВД}";
+  const queue: ChatReply[] = [
+    reply("", [{ name: "list_doc_texts", arguments: {} }]),
+    reply("", [
+      { name: "propose_action", arguments: { action: "set_doc_text", key: "aosr.p3", text: "{РП} и всё" } },
+      { name: "propose_action", arguments: { action: "set_doc_text", key: "aosr.p3", text: own } },
+    ]),
+    reply("Готово."),
+  ];
+  const s = new AssistantSession({ store: wb, chat: async () => queue.shift()!, kits: [kit], maxSteps: () => 30 });
+  box.s = s;
+  const ctx: AskContext = {
+    book: await readBook(wb),
+    important: defaultImportant(),
+    catalog: null,
+    template: BUILTIN_SBD,
+    masked: false,
+    prompt: { today: "02.12.2026", act: AOV1 },
+  };
+  await s.ask("в п.3 пиши ведомость смонтированного электрооборудования и материалов", ctx);
+  const tools = s.history
+    .filter((m) => m.role === "tool")
+    .map((m) => String(m.content))
+    .join("\n");
+  assert.match(tools, /ведомости смонтированного электрооборудования и материалов/, "текст по умолчанию «ТИ»");
+  assert.match(tools, /Подстановки \{РП\} здесь нет/);
+  assert.equal(s.pending.length, 1);
+  await s.apply(s.pending.map((p) => p.id));
+  assert.deepEqual(texts, { "aosr.p3": own });
+  await s.revert();
+  assert.deepEqual(texts, {});
 });

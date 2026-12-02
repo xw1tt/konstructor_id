@@ -4750,3 +4750,424 @@ a.btn {
   padding: 0 8px;
   min-height: 22px;
 }
+
+/* ---------- 0.52.10: «Шаблоны документов» — карточки, один список документов, перестраивается под ширину окна ---------- */
+.win-main > .content.tpl-ed,
+.content.tpl-ed {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  max-width: 1100px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tpl-head .app-title {
+  margin: 0 0 4px;
+}
+.tpl-head p {
+  margin: 0;
+}
+.tpl-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.tpl-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.tpl-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tpl-line > * {
+  min-width: 0;
+}
+.tpl-select {
+  min-width: 200px;
+  max-width: 100%;
+}
+.tpl-input {
+  flex: 1 1 200px;
+  min-width: 140px;
+  max-width: 360px;
+}
+.tpl-input-s {
+  flex: 0 1 110px;
+  min-width: 90px;
+}
+.tpl-gap {
+  flex: 1 1 0;
+}
+.tpl-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.tpl-field select {
+  max-width: 260px;
+}
+.tpl-num {
+  width: 5em;
+}
+.tpl-hint {
+  margin: 0;
+  font-size: 12.5px;
+}
+.tpl-docs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.tpl-doc {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  align-items: start;
+}
+.tpl-doc:first-child {
+  border-top: 0;
+}
+.tpl-doc-pseudo {
+  background: var(--surface);
+}
+.tpl-move {
+  display: flex;
+  gap: 4px;
+}
+.btn.btn-icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.tpl-doc-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tpl-doc-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-height: 28px;
+  padding-top: 3px;
+}
+.tpl-doc-title b {
+  font-size: 14.5px;
+}
+.tpl-tag {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.tpl-tag-book {
+  color: var(--blue);
+}
+.tpl-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.tpl-opts:empty {
+  display: none;
+}
+.tpl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: flex-start;
+}
+.tpl-remove {
+  color: var(--danger);
+  margin-left: auto;
+}
+.tpl-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.tpl-seg-label {
+  padding: 4px 10px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  border-right: 1px solid var(--line);
+}
+.tpl-seg label {
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tpl-seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.tpl-seg label.tpl-seg-on {
+  background: var(--ink);
+  color: #fff;
+}
+.tpl-more {
+  position: relative;
+}
+.tpl-more > summary {
+  list-style: none;
+}
+.tpl-more > summary::-webkit-details-marker {
+  display: none;
+}
+.tpl-more-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  min-width: 190px;
+}
+.tpl-more-menu .btn {
+  text-align: left;
+}
+.tpl-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.tpl-custom {
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+.tpl-texts {
+  display: grid;
+  gap: 12px;
+}
+.tpl-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tpl-text-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+.tpl-text textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  min-height: 3.2em;
+}
+.tpl-text-foot {
+  font-size: 12px;
+}
+.tpl-note {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+@media (max-width: 760px) {
+  .tpl-doc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tpl-field {
+    white-space: normal;
+  }
+}
+/* 0.52.10: строка документа — название сверху, настройки и действия одной строкой (переносятся при узком окне). */
+.tpl-doc {
+  margin: 0;
+}
+.tpl-doc-main {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.tpl-doc-title,
+.tpl-doc-works {
+  flex-basis: 100%;
+}
+.tpl-doc-title {
+  min-height: 0;
+  padding-top: 5px;
+}
+.tpl-actions {
+  flex: 1 1 auto;
+  align-items: center;
+}
+.tpl-actions .blank-editor,
+.tpl-actions .style-editor {
+  margin: 0;
+  position: relative;
+}
+.tpl-actions .blank-editor > .setting,
+.tpl-actions .style-editor > .setting {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(640px, 80vw);
+  background: var(--paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+}
+.tpl-remove {
+  font-size: 13px;
+  padding: 4px 6px;
+}
+.tpl-ed select,
+.tpl-ed input[type="number"],
+.tpl-ed input:not([type]),
+.tpl-ed input[type="text"] {
+  height: 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.tpl-ed .btn {
+  min-height: 32px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tpl-ed .btn.btn-icon {
+  min-height: 28px;
+  justify-content: center;
+}
+.tpl-ed .chip {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+/* ---------- 0.52.10: окно программы под любую ширину ---------- */
+.ws-cell {
+  overflow: hidden;
+}
+.win-body .settings:not(.tpl-ed) .tools-title {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.win-body .settings:not(.tpl-ed) input[type="text"],
+.win-body .settings:not(.tpl-ed) input[type="number"],
+.win-body .settings:not(.tpl-ed) select {
+  min-height: 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--paper);
+  font: inherit;
+  max-width: 100%;
+}
+.win-body .settings .row-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 1280px) {
+  .win-body .app-window {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .win-body .ws-book {
+    width: 240px;
+  }
+  .win-body .win-main {
+    padding: 20px 24px;
+  }
+}
+@media (max-width: 1000px) {
+  /* Меню — значками (название — во всплывающей подсказке). */
+  .win-body .app-window {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .win-body .wn {
+    padding: 14px 8px;
+    overflow-x: hidden;
+  }
+  .win-body .wn-name,
+  .win-body .wn-book,
+  .win-body .wn-cap,
+  .win-body .wn-ready,
+  .win-body .wn-item > span {
+    display: none;
+  }
+  .win-body .wn-brand,
+  .win-body .wn-item {
+    justify-content: center;
+  }
+  .win-body .ws-book {
+    width: auto;
+    flex: 0 1 200px;
+  }
+  .win-body .ws-grow {
+    display: none;
+  }
+  .win-body .ws-cell {
+    padding: 6px 10px;
+  }
+  .win-body .win-main {
+    padding: 16px;
+  }
+}
+@media (max-width: 700px) {
+  .win-body .ws-cell:not(.ws-book):not(:nth-last-child(2)) {
+    display: none;
+  }
+}
+.win-body .wn-name {
+  white-space: nowrap;
+}
+@media (max-width: 1280px) {
+  .win-body .wn-name {
+    font-size: 17px;
+  }
+}
+.tpl-docs li.tpl-doc {
+  padding: 10px 12px;
+}
+.win-body .settings textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.win-body .settings .hub input[type="text"],
+.win-body .settings input[type="url"] {
+  min-height: 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: inherit;
+}

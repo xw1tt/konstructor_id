@@ -43,7 +43,7 @@ test("сканы — свои или найденные по номеру в и�
     "1",
     defaultImportant(),
     "sbd",
-    { schemeEach: true, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {} },
+    { schemeEach: true, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {}, texts: {} },
     NOW,
   );
   assert.deepEqual(issues, []);
@@ -90,7 +90,7 @@ test("сканы — свои или найденные по номеру в и�
   assert.equal(q.designer!.shortName, 'ООО "МАРКС ИНЖИНИРИНГ"');
   assert.equal(q.contractor!.shortName, 'ООО "Велесстрой"');
   assert.deepEqual(q.logos, { developer: { name: "sbd.png", link: null }, contractor: null });
-  assert.deepEqual(q.options, { schemeEach: true, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {} });
+  assert.deepEqual(q.options, { schemeEach: true, formSet: "sbd", forms: {}, kjReserve: 2, kjDecimals: null, blanks: {}, styles: {}, texts: {} });
   assert.equal(q.object.contractNumber, "КУТ03-Р-СМР-36-26");
 });
 

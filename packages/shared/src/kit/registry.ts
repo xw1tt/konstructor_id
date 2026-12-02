@@ -1,4 +1,5 @@
 // Реестр ИД комплекта: строки «Заполнить из актов» (спецификация плана 7, §3.4) и запись их в книгу.
+import { docText } from "../docs/texts.ts";
 import { rimNeeded } from "../acts/rows.ts";
 import { TABLES, keyColumn, column, docTypeFromBook, type RegistryKind, type TableName } from "../workbook/schema.ts";
 import { cellText, parseDateCell, parseNumberCell, splitRefs, type CellValue } from "../workbook/values.ts";
@@ -195,7 +196,9 @@ export function registryRows(book: Book, kit: string, template?: UserTemplate, c
       if (!inTpl(k) || (def.rowsFrom && !of(def.rowsFrom).length)) continue;
       if (k === "rim" && !rimNeeded(set, of("МатериалыАктов").length)) continue;
       const number = k === "vor" ? "б/н" : k === "aosr" ? aosrNo : withNo(docNumberFor(n, k, set));
-      blocks.push([k, () => add(def.registry, n, number, def.name(set, ctx), date, code)]);
+      // 0.52.10: наименование ВД — «Тексты документов».
+      const name = k === "vd" ? docText(template?.print.texts, "name.vd", set) : def.name(set, ctx);
+      blocks.push([k, () => add(def.registry, n, number, name, date, code)]);
     }
     for (const d of custom) blocks.push([d.code, () => add("Свой документ", n, withNo(`${n}.${d.code}`), d.name, date, code)]);
     blocks.push([

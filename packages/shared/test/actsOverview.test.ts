@@ -47,6 +47,9 @@ test("короткие номера актов — без общего нача�
   const m = shortNumbers(["К32.В.СТ.АОВ1.01.00.1", "К32.В.СТ.АОВ1.01.00.2", "К32.В.СТ.АОВ1.01.00.10"]);
   assert.deepEqual([...m.values()], ["1", "2", "10"]);
   assert.deepEqual([...shortNumbers(["7.1", "7.2", "8"]).values()], ["7.1", "7.2", "8"]);
+  // «№» в начале номера (часть книг так заполнена) не показывается: окно само пишет «№ …».
+  assert.deepEqual([...shortNumbers(["№ 1/АТ-5", "№ 2/АТ-5", "7.2/АТ-5"]).values()], ["1/АТ-5", "2/АТ-5", "7.2/АТ-5"]);
+  assert.deepEqual([...shortNumbers(["№ 1"]).values()], ["1"]);
   assert.deepEqual([...shortNumbers(["12", "13"]).values()], ["12", "13"]);
   assert.deepEqual([...shortNumbers(["АКТ-1"]).values()], ["АКТ-1"]);
 });

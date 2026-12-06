@@ -2,6 +2,7 @@
 // привязать общий сертификат, отвязать. План 31: документ — группа столбцов «Док.1…3» строки материала; общий
 // сертификат — те же вид и номер в строках нескольких материалов. 0.28: «Документ по скану…» — скан распознаётся
 // (текст PDF или распознавание Windows, поля — нейросетью или по правилам) и заполняет форму для проверки.
+import { inExcel } from "../excelFront.ts";
 import { useState } from "react";
 import { cellText } from "@idk/shared/workbook/values";
 import { QUALITY_DOC_LABELS, QUALITY_DOC_TYPES } from "@idk/shared/roles";
@@ -140,7 +141,7 @@ export function MaterialExtras({ port, state, name }: { port: BookPort; state: B
       <ul className="list">
         {docs.map((d) => (
           <li key={d.row} className="mat-doc">
-            <button className="link" onClick={() => void port.selectCell("ДокументыКачества", d.row, "Номер")}>
+            <button className="link" onClick={() => void inExcel(port.selectCell("ДокументыКачества", d.row, "Номер"))}>
               {label(d)}
             </button>
             {d.link["file"] ? <span className="muted"> · скан</span> : <span className="warn"> · нет скана</span>}

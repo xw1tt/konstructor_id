@@ -119,18 +119,24 @@ export function filterActs(list: ActOverview[], f: ActFilter): ActOverview[] {
  * («К32.В.СТ.АОВ1.01.00.1», «…00.2» → «1», «2»). Общее начало обрезается по последнему разделителю (. - / пробел).
  */
 export function shortNumbers(numbers: string[]): Map<string, string> {
+  // 0.52.11: «№» в начале номера (так вписано в части книг) — не показываем: окно само пишет «№ …».
+  const bare = (n: string) => n.replace(/^№\s*/, "");
   const out = new Map<string, string>();
   if (numbers.length < 2) {
-    for (const n of numbers) out.set(n, n);
+    for (const n of numbers) out.set(n, bare(n));
     return out;
   }
-  let p = numbers[0];
-  for (const n of numbers) {
+  let p = bare(numbers[0]);
+  for (const raw of numbers) {
+    const n = bare(raw);
     let i = 0;
     while (i < p.length && i < n.length && p[i] === n[i]) i++;
     p = p.slice(0, i);
   }
   const cut = Math.max(p.lastIndexOf("."), p.lastIndexOf("-"), p.lastIndexOf("/"), p.lastIndexOf(" ")) + 1;
-  for (const n of numbers) out.set(n, cut > 0 && n.length > cut ? n.slice(cut) : n);
+  for (const raw of numbers) {
+    const n = bare(raw);
+    out.set(raw, cut > 0 && n.length > cut ? n.slice(cut) : n);
+  }
   return out;
 }

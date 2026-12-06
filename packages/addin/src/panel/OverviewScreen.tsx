@@ -1,5 +1,6 @@
 // 0.38 / редизайн 0.40: главный экран окна программы — объект, готовность актов (квадрат на акт), «Требует внимания»
 // таблицей с местом в книге, справа — комплекты, документы качества и общий журнал работ.
+import { inExcel } from "./excelFront.ts";
 import { hubLine, useHubStatus } from "./hubSync.tsx";
 import { PrintOptionsContext, UserTemplateContext } from "./templateContext.ts";
 import { docIssues } from "./docCheck.ts";
@@ -248,7 +249,7 @@ export function OverviewScreen({
           <section className="ov-block">
             <header>
               <span className="wn-cap">Документы качества</span>
-              <button className="btn btn-link" onClick={() => void port.activateSheet("Материалы")}>
+              <button className="btn btn-link" onClick={() => void inExcel(port.activateSheet("Материалы"))}>
                 Материалы →
               </button>
             </header>

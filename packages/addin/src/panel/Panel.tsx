@@ -1,4 +1,5 @@
 // Панель «Конструктор ИД»: разделы (листы книги), «Функционал листа», «Функционал таблицы», карточка строки.
+import { inExcel } from "./excelFront.ts";
 import {
   applyBookOverride,
   parseBookOverride,
@@ -459,7 +460,7 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
                               aria-selected={s.id === active}
                               title={s.label}
                               aria-label={s.label}
-                              onClick={() => void port.activateSheet(s.sheets[0])}
+                              onClick={() => void inExcel(port.activateSheet(s.sheets[0]))}
                             >
                               <SectionIcon id={s.id} />
                               <span className="st-label">{s.label}</span>

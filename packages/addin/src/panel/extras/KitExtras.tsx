@@ -1,5 +1,6 @@
 // Дополнение карточки комплекта (строки «Комплектов», «Актов комплектов», «Реестра ИД»):
 // реестр из актов (0.32 — сверяется сам при сборке), переходы к строкам комплекта, сборка комплекта в один PDF.
+import { inExcel } from "../excelFront.ts";
 import { useContext, useEffect, useState } from "react";
 import { useRelink, RelinkNote } from "../relinkScans.tsx";
 import type { Issue } from "@idk/shared/workbook/bundle";
@@ -199,10 +200,10 @@ export function KitExtras({ port, state, kit }: { port: BookPort; state: BookSta
     <div className="extras">
       <h3 className="tools-title">Комплект {kit}</h3>
       <div className="row-actions">
-        <button className="btn" onClick={() => void port.filterBy("АктыКомплектов", "Комплект", kit)}>
+        <button className="btn" onClick={() => void inExcel(port.filterBy("АктыКомплектов", "Комплект", kit))}>
           Акты комплекта
         </button>
-        <button className="btn" onClick={() => void port.filterBy("РеестрИД", "Комплект", kit)}>
+        <button className="btn" onClick={() => void inExcel(port.filterBy("РеестрИД", "Комплект", kit))}>
           Реестр: {count}
         </button>
       </div>
@@ -258,7 +259,7 @@ export function KitExtras({ port, state, kit }: { port: BookPort; state: BookSta
             {shortage.map((s, i) => (
               <li key={i}>
                 {s.act ? (
-                  <button className="btn btn-link" onClick={() => void port.filterBy("РеестрИД", "Акт", s.act!)}>
+                  <button className="btn btn-link" onClick={() => void inExcel(port.filterBy("РеестрИД", "Акт", s.act!))}>
                     акт {s.act}
                   </button>
                 ) : (

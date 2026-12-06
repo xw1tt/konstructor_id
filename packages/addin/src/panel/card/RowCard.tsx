@@ -1,5 +1,6 @@
 // Карточка текущей строки: все поля строки, запись в ячейку при выходе из поля, переименование ключей
 // с обновлением ссылок, дополнения разделов.
+import { inExcel } from "../excelFront.ts";
 import { scanLink } from "@idk/shared/library/model";
 import { useContext, useEffect, useState } from "react";
 import { TABLES, OBJECT_FIELDS, SHEETS, isObjectFieldRequired, keyColumn, column as colOf, type ColumnDef, type TableName } from "@idk/shared/workbook/schema";
@@ -87,7 +88,7 @@ export function CardArea({ port, state }: { port: BookPort; state: BookState }) 
       {section && section.sheets.length > 1 && (
         <div className="subsheets" role="group" aria-label="Листы раздела">
           {section.sheets.map((sh) => (
-            <button key={sh} className={"chip" + (sh === s!.sheet ? " chip-active" : "")} onClick={() => void port.activateSheet(sh)}>
+            <button key={sh} className={"chip" + (sh === s!.sheet ? " chip-active" : "")} onClick={() => void inExcel(port.activateSheet(sh))}>
               {sh}
             </button>
           ))}

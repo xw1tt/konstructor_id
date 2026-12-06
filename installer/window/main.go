@@ -81,6 +81,33 @@ func bringToFront(hwnd uintptr) {
 	_, _, _ = procSetForeground.Call(hwnd)
 }
 
+// findExcel: окно Excel (класс XLMAIN) с книгой book; нет такой — любое окно Excel.
+func findExcel(book string) uintptr {
+	var exact, any uintptr
+	cb := syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+		cls := make([]uint16, 64)
+		_, _, _ = procGetClassName.Call(hwnd, uintptr(unsafe.Pointer(&cls[0])), 64)
+		if windows.UTF16ToString(cls) != "XLMAIN" {
+			return 1
+		}
+		if any == 0 {
+			any = hwnd
+		}
+		buf := make([]uint16, 512)
+		_, _, _ = procGetWindowText.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), 512)
+		if excelTitleMatches(windows.UTF16ToString(buf), book) {
+			exact = hwnd
+			return 0
+		}
+		return 1
+	})
+	_, _, _ = procEnumWindows.Call(cb, 0)
+	if exact != 0 {
+		return exact
+	}
+	return any
+}
+
 func serverUp() bool {
 	c := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // только localhost
 	r, err := c.Get(healthURL)
@@ -169,11 +196,22 @@ func main() {
 	hwnd := uintptr(w.Window())
 	setIcon(hwnd, filepath.Join(dir, "app.ico"))
 	w.SetSize(int(900*scale), int(600*scale), webview2.HintMin)
+	book := ""
 	_ = w.Bind("idkSetTitle", func(t string) {
 		if t = strings.TrimSpace(t); t == "" || len(t) > 300 {
 			t = appTitle
 		}
+		book = bookFromTitle(t)
 		w.SetTitle(t)
+	})
+	// 0.52.11: «… в Excel ↗» — после перехода к ячейке вывести вперёд окно Excel с этой книгой.
+	_ = w.Bind("idkShowExcel", func() bool {
+		h := findExcel(book)
+		if h == 0 {
+			return false
+		}
+		bringToFront(h)
+		return true
 	})
 	w.Navigate(pageURL(screen))
 	bringToFront(hwnd)

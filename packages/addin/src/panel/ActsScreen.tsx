@@ -1,6 +1,7 @@
 // 0.37 / редизайн 0.40: экран «Акты» окна программы — таблица актов (статус, номер, работы, период, комплект, документы),
 // поиск, отбор по статусу и виду работ, плавающая панель выбранных актов; справа — карточка акта: документы акта,
 // замечания с местом в книге, подписанты, печать. «⋯» раскрывает полную карточку (материалы, подписанты, полнота).
+import { inExcel } from "./excelFront.ts";
 import { plural } from "@idk/shared/plural";
 import { ActEditor, type ActEditTab } from "./ActEditor.tsx";
 import { KjSummary } from "./extras/KjSummary.tsx";
@@ -412,7 +413,7 @@ function ActCard({
         >
           ⋯
         </button>
-        <button className="btn btn-link ac-excel" onClick={() => row && void port.selectCell("Акты", row.row, "Номер акта")}>
+        <button className="btn btn-link ac-excel" onClick={() => row && void inExcel(port.selectCell("Акты", row.row, "Номер акта"))}>
           В Excel ↗
         </button>
       </footer>
@@ -700,7 +701,7 @@ export function ActsScreen({
           </p>
         </div>
         <div className="acts-head-actions">
-          <button className="btn btn-link" onClick={() => void port.activateSheet("База актов")}>
+          <button className="btn btn-link" onClick={() => void inExcel(port.activateSheet("База актов"))}>
             Открыть «База актов» в Excel ↗
           </button>
           <button className="btn" onClick={() => onScreen?.("delivery")}>

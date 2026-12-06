@@ -1,5 +1,6 @@
 // 0.42: «Книга» в окне программы по макету — оглавление разделов с состоянием и листы Excel; вкладки разделов:
 // список строк (поиск, +1, +10, копия, вверх/вниз, удалить) | карточка строки (поля книги) | как будет напечатано / инструменты.
+import { inExcel } from "./excelFront.ts";
 import { docIssues } from "./docCheck.ts";
 import type { CellTarget } from "./cellNav.ts";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1079,7 +1080,7 @@ export function BookScreen({
                 return (
                   <li key={s.name} className={on ? undefined : "bk-sheet-off"}>
                     <span className={`bk-swatch bk-sw-${TABS.find((x) => x.tables.some((tb) => s.tables.includes(tb)))?.id ?? "other"}`} />
-                    <button className="bk-sheet-name" onClick={() => void port.activateSheet(s.name)} title="Открыть лист в Excel">
+                    <button className="bk-sheet-name" onClick={() => void inExcel(port.activateSheet(s.name))} title="Открыть лист в Excel">
                       {s.name}
                     </button>
                     <span className="mono muted">{sheetRows(s.name) || ""}</span>
@@ -1522,7 +1523,10 @@ export function BookScreen({
                 : "Поля карточки — ячейки листа «Реквизиты» в Excel"}
             </span>
             {selected && selected.table !== "Объект" && (
-              <button className="btn btn-link" onClick={() => void port.selectCell(selected.table, selected.row, TABLES[selected.table].columns[0].header)}>
+              <button
+                className="btn btn-link"
+                onClick={() => void inExcel(port.selectCell(selected.table, selected.row, TABLES[selected.table].columns[0].header))}
+              >
                 Строка в Excel ↗
               </button>
             )}
@@ -1597,7 +1601,7 @@ export function BookScreen({
               ✳ Важные столбцы
             </button>
           )}
-          <button className="btn" onClick={() => void port.activateSheet(curSheet)}>
+          <button className="btn" onClick={() => void inExcel(port.activateSheet(curSheet))}>
             Лист в Excel ↗
           </button>
         </span>

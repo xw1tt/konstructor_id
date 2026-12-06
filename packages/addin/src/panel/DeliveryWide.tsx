@@ -1,5 +1,6 @@
 // 0.41: «Печать и сдача» в окне программы по макету — комплекты слева, выбранный комплект: пять шагов сдачи,
 // «Так будет сшит PDF», реестр комплекта; журналы и реестры, акты без комплекта.
+import { inExcel } from "./excelFront.ts";
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { kitActs, missingRegistryDocs } from "@idk/shared/kit/registry";
 import { checkActs } from "@idk/shared/check/predelivery";
@@ -215,7 +216,7 @@ export function DeliveryWide({ port, state, kits, kit, setKit }: { port: BookPor
           <p className="muted">Комплект — акты, которые сдаются вместе: реестр, сквозная нумерация, один PDF</p>
         </div>
         <div className="acts-head-actions">
-          <button className="btn btn-link" onClick={() => void port.activateSheet("Комплекты")}>
+          <button className="btn btn-link" onClick={() => void inExcel(port.activateSheet("Комплекты"))}>
             Открыть «Комплекты» в Excel ↗
           </button>
           <button className="btn" onClick={() => setCheckAll((n) => n + 1)}>
@@ -438,7 +439,7 @@ export function DeliveryWide({ port, state, kits, kit, setKit }: { port: BookPor
                     Реестр комплекта <sup className="mono">{registry.length}</sup>
                   </h3>
                   <span className="acts-head-actions">
-                    <button className="btn" onClick={() => void port.filterBy("АктыКомплектов", "Комплект", kit)}>
+                    <button className="btn" onClick={() => void inExcel(port.filterBy("АктыКомплектов", "Комплект", kit))}>
                       Акты комплекта
                     </button>
                     <button className="btn" disabled={k.busy !== null} onClick={() => void k.fill()}>
@@ -507,7 +508,7 @@ export function DeliveryWide({ port, state, kits, kit, setKit }: { port: BookPor
                                   <button className="btn" onClick={() => setOpenReg(null)}>
                                     Свернуть
                                   </button>
-                                  <button className="btn btn-link" onClick={() => void port.selectCell("РеестрИД", d.r.row, "Наименование")}>
+                                  <button className="btn btn-link" onClick={() => void inExcel(port.selectCell("РеестрИД", d.r.row, "Наименование"))}>
                                     Строка в Excel ↗
                                   </button>
                                 </div>

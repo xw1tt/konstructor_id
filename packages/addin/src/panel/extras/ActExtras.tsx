@@ -1,4 +1,5 @@
 // Дополнение карточки акта: сводка, переход к строкам акта на других листах, проверка и печать.
+import { inExcel } from "../excelFront.ts";
 import { ActKit } from "./ActKit.tsx";
 import { useContext, useState } from "react";
 import type { TableName } from "@idk/shared/workbook/schema";
@@ -132,7 +133,7 @@ export function ActExtras({ port, state, act }: { port: BookPort; state: BookSta
       <ActKit port={port} state={state} act={act} />
       <div className="row-actions">
         {LINKED.map((l) => (
-          <button key={l.table} className="btn" onClick={() => void port.filterBy(l.table, "Акт", act)}>
+          <button key={l.table} className="btn" onClick={() => void inExcel(port.filterBy(l.table, "Акт", act))}>
             {l.label}: {sum[l.key]}
           </button>
         ))}

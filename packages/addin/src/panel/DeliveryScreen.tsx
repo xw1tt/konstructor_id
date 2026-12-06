@@ -1,5 +1,6 @@
 // 0.32: «Печать и сдача» — всё, что выходит из книги: комплекты (реестр собирается сам, документы актов и реестр —
 // одним PDF), общий реестр, ОЖР, проверка перед сдачей по всем актам. Раньше это было разбросано по карточкам строк.
+import { inExcel } from "./excelFront.ts";
 import { useEffect, useState } from "react";
 import { cellText } from "@idk/shared/workbook/values";
 import type { BookPort } from "../book/bookPort.ts";
@@ -30,7 +31,7 @@ export function DeliveryScreen({ port, state, wide = false }: { port: BookPort; 
             <p className="muted">
               В книге нет комплектов. Комплект — номер и акты, которые сдаются вместе: заведите его на листе «Комплекты», реестр соберётся сам.
             </p>
-            <button className="btn" onClick={() => void port.activateSheet("Комплекты")}>
+            <button className="btn" onClick={() => void inExcel(port.activateSheet("Комплекты"))}>
               Открыть «Комплекты»
             </button>
           </>

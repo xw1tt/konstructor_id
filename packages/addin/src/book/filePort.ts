@@ -15,6 +15,8 @@ export interface BookSnapshot {
   settings: Record<string, string>;
 }
 
+const NO_EXCEL = "книга открыта из файла без Excel — листы Excel недоступны. Откройте книгу в Excel, чтобы перейти к листу";
+
 const readOnly = async (): Promise<never> => {
   throw new Error(READ_ONLY);
 };
@@ -91,8 +93,13 @@ export class FilePort implements BookPort {
   async selectCell() {}
   async selectSheetCell() {}
   async setSheetsVisible() {}
-  async activateSheet(_name?: string) {}
-  async filterBy() {}
+  // 0.52.11: «… в Excel» без Excel — объяснить, а не молчать.
+  async activateSheet(_name?: string): Promise<void> {
+    throw new Error(NO_EXCEL);
+  }
+  async filterBy(): Promise<void> {
+    throw new Error(NO_EXCEL);
+  }
   /** Номера строк в сообщениях: в файле неизвестны — как у таблицы со строки 2 под заголовком. */
   async tableSheetOffset() {
     return 2;

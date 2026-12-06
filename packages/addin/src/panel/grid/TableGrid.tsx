@@ -140,9 +140,11 @@ export function TableGrid(p: TableGridProps) {
     return [];
   };
 
+  /** 0.52.11: пустые строки для ввода под списком (в книгу строка попадает, когда в неё впишут значение). */
+  const [blank, setBlank] = useState(1);
   const focus = () => box.current?.focus({ preventScroll: true });
   const move = (r: number, c: number, extend = false) => {
-    const nr = Math.max(0, Math.min(rows.length, r));
+    const nr = Math.max(0, Math.min(rows.length + blank - 1, r));
     const nc = Math.max(0, Math.min(cols.length - 1, c));
     setActive({ r: nr, c: nc });
     if (!extend) setAnchor({ r: nr, c: nc });
@@ -160,20 +162,22 @@ export function TableGrid(p: TableGridProps) {
     if (!byRow.size) return;
     setBusy(true);
     try {
-      const fresh = [...byRow.keys()].filter((r) => r >= rows.length);
+      // Новые строки — подряд за списком, без пустых между ними.
+      const fresh = [...byRow.keys()].filter((r) => r >= rows.length).sort((a, b) => a - b);
       const target = tableRows(port, table);
       let first = -1;
       if (fresh.length) {
-        const n = Math.max(...fresh) - rows.length + 1;
+        const n = fresh.length;
         if (await port.isFiltered(table)) await port.clearFilters(table);
         const after = rows.length ? rows[rows.length - 1].row : null;
         first = await addRows(target, after, n);
         await p.onRowsAdded?.(table, first, n);
         const base = p.newRow?.() ?? {};
         for (let i = 0; i < n; i++) {
-          const own = byRow.get(rows.length + i) ?? {};
+          const own = byRow.get(fresh[i]) ?? {};
           await port.write(table, first + i, { ...base, ...own });
         }
+        setBlank((b) => Math.max(1, b - n));
       }
       for (const [r, values] of byRow) if (r < rows.length) await port.write(table, rows[r].row, values);
       state.refresh();
@@ -267,6 +271,16 @@ export function TableGrid(p: TableGridProps) {
   };
 
   const addN = async (n: number) => {
+    // Без значений по умолчанию новая пустая строка книги в списке не видна — даём строки для ввода в окне.
+    if (!Object.keys(p.newRow?.() ?? {}).length) {
+      setBlank((b) => b + n);
+      const at = { r: rows.length + blank, c: 0 };
+      setActive(at);
+      setAnchor(at);
+      requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-cell="${at.r}:0"]`)?.scrollIntoView({ block: "nearest" }));
+      focus();
+      return;
+    }
     setBusy(true);
     try {
       const target = tableRows(port, table);
@@ -404,7 +418,7 @@ export function TableGrid(p: TableGridProps) {
         tabIndex={0}
         role="grid"
         aria-label={`Таблица «${table}»`}
-        aria-rowcount={rows.length + 1}
+        aria-rowcount={rows.length + blank}
         onKeyDown={onKey}
         onCopy={onCopy}
         onPaste={onPaste}
@@ -429,8 +443,8 @@ export function TableGrid(p: TableGridProps) {
             </tr>
           </thead>
           <tbody>
-            {[...rows, null].map((row, r) => (
-              <tr key={row ? row.row : "new"} className={row ? undefined : "grid-new"}>
+            {[...rows, ...Array<null>(blank).fill(null)].map((row, r) => (
+              <tr key={row ? row.row : `new${r - rows.length}`} className={row ? undefined : "grid-new"}>
                 <th
                   className="grid-n"
                   onMouseDown={(e) => {

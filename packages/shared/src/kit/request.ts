@@ -143,7 +143,13 @@ export function buildKitRequest(
   for (const a of acts) if (!c.find("Акты", a)) c.push("АктыКомплектов", null, H("АктыКомплектов", "act"), `Акт «${a}» не найден на листе «База актов»`);
 
   const regRows = c.rows("РеестрИД").filter((r) => txt(r.v.kit) === kit);
-  if (!regRows.length) c.push("РеестрИД", null, H("РеестрИД", "kit"), `Реестр комплекта «${kit}» пуст — нажмите «Заполнить из актов»`);
+  if (!regRows.length)
+    c.push(
+      "РеестрИД",
+      null,
+      H("РеестрИД", "kit"),
+      `Реестр комплекта «${kit}» пуст — отметьте акты в «Составе комплекта» и нажмите «Сохранить состав» (реестр соберётся из актов)`,
+    );
 
   // Сканы, которые можно найти по номеру в исходных таблицах, если в строке реестра «Скан» пуст.
   const byNumber = (t: TableName, key: string, number: string, act?: string) =>

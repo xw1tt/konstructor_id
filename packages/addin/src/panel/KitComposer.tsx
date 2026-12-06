@@ -13,9 +13,22 @@ import { toCellFor } from "./card/editValue.ts";
 import { keysOf } from "./card/RowCard.tsx";
 import { todayIso } from "./today.ts";
 
-const KIT_FIELDS = ["volume", "part", "section", "building", "works", "city", "year"] as const;
+const KIT_FIELDS = ["volume", "part", "section", "building", "works", "city", "year", "duplex"] as const;
 
-export function KitComposer({ port, state, kit, onSaved }: { port: BookPort; state: BookState; kit: string; onSaved(acts: string[]): void }) {
+export function KitComposer({
+  port,
+  state,
+  kit,
+  onSaved,
+  onDirty,
+}: {
+  port: BookPort;
+  state: BookState;
+  kit: string;
+  onSaved(acts: string[]): void;
+  /** Состав отмечен, но не сохранён — сборка подождёт. */
+  onDirty?(dirty: boolean): void;
+}) {
   const book = state.book!;
   const saved = useMemo(() => kitActs(book, kit).acts, [book, kit]);
   const [list, setList] = useState<string[]>(saved);
@@ -27,6 +40,10 @@ export function KitComposer({ port, state, kit, onSaved }: { port: BookPort; sta
   const [drag, setDrag] = useState<number | null>(null);
   useEffect(() => setList(saved), [saved.join("\n")]);
   const dirty = list.join("\n") !== saved.join("\n");
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty]);
 
   const overview = useMemo(() => actsOverview(book, state.important, todayIso()), [book, state.important]);
   const short = useMemo(() => shortNumbers(overview.map((a) => a.number)), [overview]);
@@ -122,6 +139,14 @@ export function KitComposer({ port, state, kit, onSaved }: { port: BookPort; sta
                 <span>{col.header}</span>
                 {key === "works" ? (
                   <textarea key={value} defaultValue={value} rows={2} onBlur={(e) => void writeProp(key, e.target.value)} />
+                ) : col.type === "enum" && col.values ? (
+                  <select value={value || cellText(col.default ?? null)} onChange={(e) => void writeProp(key, e.target.value)}>
+                    {col.values.map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
                 ) : (
                   <input key={value} defaultValue={value} list={opts.length ? `kc-${key}` : undefined} onBlur={(e) => void writeProp(key, e.target.value)} />
                 )}

@@ -34,6 +34,6 @@ test("FilePort: книга читается как из Excel, пакет акт
   await assert.rejects(port.write("Акты", 0, { "Номер акта": "X" }), new RegExp(READ_ONLY.slice(0, 20)));
   await assert.rejects(port.insert("Акты", 0, [{}]));
   await assert.rejects(port.ensureBook(defaultImportant()));
-  await port.activateSheet("Материалы");
+  await assert.rejects(port.activateSheet("Материалы"), /без Excel/, "переход к листу — объяснение, а не тишина");
   assert.equal((await port.getSelection()).table, null);
 });

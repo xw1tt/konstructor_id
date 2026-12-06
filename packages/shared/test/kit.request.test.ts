@@ -107,9 +107,9 @@ test("ошибки печати актов и строк реестра попа
   assert.ok(m.includes("Не заполнено"));
 });
 
-test("пустой реестр — подсказка «Заполнить из актов»", async () => {
+test("пустой реестр — подсказка про состав комплекта", async () => {
   const book = await readBook(new MemoryWorkbook(kitRecords()));
-  assert.ok(msgs(buildKitRequest(book, "1", defaultImportant())).some((x) => /нажмите «Заполнить из актов»/.test(x)));
+  assert.ok(msgs(buildKitRequest(book, "1", defaultImportant())).some((x) => /«Сохранить состав»/.test(x)));
 });
 
 test("0.46.1: в реестре только имя (или пусто), а у схемы и документа качества загружен файл — берётся загруженный", async () => {

@@ -12,6 +12,7 @@ import type { ScreenId } from "./screens.ts";
 import { sheetIssueLines } from "./print.ts";
 import { IssueTable, IssueIcon, type IssueItem } from "./IssueTable.tsx";
 import { SparkIcon } from "./icons.tsx";
+import { CellNavContext } from "./cellNav.ts";
 import { todayIso } from "./today.ts";
 import { useRelink, RelinkNote } from "./relinkScans.tsx";
 import { cellText } from "@idk/shared/workbook/values";
@@ -53,6 +54,7 @@ export function OverviewScreen({
   /** Открыть акт на экране «Акты». */
   onAct?: (act: string) => void;
 }) {
+  const nav = useContext(CellNavContext);
   const book = state.book;
   const tplState = useContext(UserTemplateContext);
   const printOptions = useContext(PrintOptionsContext);
@@ -103,13 +105,26 @@ export function OverviewScreen({
           </button>
         </div>
       </header>
-      {!s.name && (
+      {/* 0.52.11: книга без разметки — сначала «Создать книгу объекта» (лист «Реквизиты» ещё не создан). */}
+      {state.book?.missing.includes("Объект") ? (
         <p className="warn" role="status">
-          Заполните реквизиты объекта на листе «Реквизиты» — без них акты не напечатать.{" "}
-          <button className="btn btn-link" onClick={() => void port.activateSheet("Реквизиты")}>
-            Открыть «Реквизиты»
+          В этой книге ещё нет листов конструктора.{" "}
+          <button className="btn btn-link" onClick={() => onScreen("home")}>
+            Создать книгу объекта
           </button>
         </p>
+      ) : (
+        !s.name && (
+          <p className="warn" role="status">
+            Заполните реквизиты объекта — без них акты не напечатать.{" "}
+            <button
+              className="btn btn-link"
+              onClick={() => (nav ? nav({ table: "Объект", row: null, column: "" }) : void port.activateSheet("Реквизиты").catch(() => onScreen("home")))}
+            >
+              Открыть «Реквизиты»
+            </button>
+          </p>
+        )
       )}
 
       <section className="ov-ready">
@@ -143,7 +158,7 @@ export function OverviewScreen({
               ))}
             </div>
           ) : (
-            <p className="muted">Актов пока нет — первый акт добавляется на листе «База актов» или мастером на экране «Книга».</p>
+            <p className="muted">Актов пока нет — первый акт: «+ Следующий акт» на экране «Акты» или мастер первого акта на экране «Книга».</p>
           )}
           <p className="ov-legend">
             {tip ? (

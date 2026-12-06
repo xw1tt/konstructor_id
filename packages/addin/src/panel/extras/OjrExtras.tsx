@@ -1,4 +1,5 @@
 // Общий журнал работ: разделы 3 и 5 собираются из актов (0.32 — сами, перед печатью) и печать по форме приказа № 1026/пр.
+import { plural } from "@idk/shared/plural";
 import { useState } from "react";
 import type { TableName } from "@idk/shared/workbook/schema";
 import { ojrPrintRequest, syncOjr } from "@idk/shared/ojr";
@@ -75,9 +76,7 @@ export function OjrExtras({ port, state, card = false }: { port: BookPort; state
           <h3>Общий журнал работ</h3>
           {days > 0 && <IssueIcon level="ok" />}
         </div>
-        <p className="muted">
-          {days ? `${days} ${days % 10 === 1 && days % 100 !== 11 ? "день" : "дней"} · собирается из актов сам` : "собирается из актов сам"}
-        </p>
+        <p className="muted">{days ? `${days} ${plural(days, "день", "дня", "дней")} · собирается из актов сам` : "собирается из актов сам"}</p>
         <div className="jr-actions">
           <button className="btn" disabled={busy} onClick={() => void print(3)} title="Печать раздела 3 (по датам работ, без воскресений)">
             Раздел 3

@@ -64,6 +64,7 @@ export function DeliveryWide({ port, state, kits, kit, setKit }: { port: BookPor
   const [newKitBusy, setNewKitBusy] = useState(false);
   /** 0.47: «Состав комплекта» открыт (у нового и пустого комплекта — сразу). */
   const [compose, setCompose] = useState(false);
+  const [composeDirty, setComposeDirty] = useState(false);
   /** 0.48: строка реестра открывается карточкой прямо под собой (а не в Excel). */
   const [openReg, setOpenReg] = useState<number | null>(null);
   /** Сверка реестра после «Сохранить состав» — когда книга уже перечитана с новым составом. */
@@ -322,13 +323,24 @@ export function DeliveryWide({ port, state, kits, kit, setKit }: { port: BookPor
                   <button className="btn" onClick={() => k.check()}>
                     Проверить перед сдачей
                   </button>
-                  <button className="btn btn-primary" disabled={k.busy !== null} onClick={() => void k.build()}>
+                  <button
+                    className="btn btn-primary"
+                    disabled={k.busy !== null || composeDirty}
+                    title={composeDirty ? "Состав комплекта изменён — сначала «Сохранить состав»" : undefined}
+                    onClick={() => void k.build()}
+                  >
                     {k.busy === "build" ? "Собираю…" : "Сдать: собрать комплект"}
                   </button>
                 </div>
               </header>
               {(compose || !cur.acts) && (
-                <KitComposer port={port} state={state} kit={cur.number} onSaved={(acts) => setFillFor({ kit: cur.number, acts: acts.join("\n") })} />
+                <KitComposer
+                  port={port}
+                  state={state}
+                  kit={cur.number}
+                  onDirty={setComposeDirty}
+                  onSaved={(acts) => setFillFor({ kit: cur.number, acts: acts.join("\n") })}
+                />
               )}
               <ol className="dl2-steps">
                 {steps.map((s, i) => (

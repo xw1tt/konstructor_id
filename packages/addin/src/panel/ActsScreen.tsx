@@ -1,6 +1,7 @@
 // 0.37 / редизайн 0.40: экран «Акты» окна программы — таблица актов (статус, номер, работы, период, комплект, документы),
 // поиск, отбор по статусу и виду работ, плавающая панель выбранных актов; справа — карточка акта: документы акта,
 // замечания с местом в книге, подписанты, печать. «⋯» раскрывает полную карточку (материалы, подписанты, полнота).
+import { plural } from "@idk/shared/plural";
 import { ActEditor, type ActEditTab } from "./ActEditor.tsx";
 import { KjSummary } from "./extras/KjSummary.tsx";
 import type { PrintOptions } from "@idk/shared/templates";
@@ -521,7 +522,7 @@ export function ActsScreen({
   };
 
   if (!book) return <p className="notice">Читаю книгу…</p>;
-  if (book.missing.includes("Акты")) return <p className="notice">В книге нет листа «База актов» — создайте разметку книги на экране «Книга».</p>;
+  if (book.missing.includes("Акты")) return <p className="notice">В книге ещё нет листов конструктора — нажмите «Создать книгу объекта» на экране «Книга».</p>;
   const codes = (book.tables["Шифры"] ?? []).map((r) => cellText(r.v.code)).filter(Boolean);
 
   const toggle = (n: string) =>
@@ -694,7 +695,7 @@ export function ActsScreen({
         <div>
           <h2>Акты</h2>
           <p className="muted">
-            {all.length ? `${all.length} ${all.length % 10 === 1 && all.length % 100 !== 11 ? "акт" : "акта"} на листе «База актов»` : "в книге пока нет актов"}
+            {all.length ? `${all.length} ${plural(all.length, "акт", "акта", "актов")} на листе «База актов»` : "в книге пока нет актов"}
             {codes.length === 1 ? `  •  общий шифр ${codes[0]}` : codes.length > 1 ? `  •  шифров: ${codes.length}` : ""}
           </p>
         </div>
@@ -705,14 +706,20 @@ export function ActsScreen({
           <button className="btn" onClick={() => onScreen?.("delivery")}>
             Проверить все перед сдачей
           </button>
-          <button
-            className="btn"
-            disabled={busy !== null || !all.length}
-            onClick={() => void nextAct()}
-            title="Копия текущего акта: номер +1, работы — со следующего рабочего дня"
-          >
-            {busy === "next" ? "Добавляю…" : "+ Следующий акт"}
-          </button>
+          {all.length || !onScreen ? (
+            <button
+              className="btn"
+              disabled={busy !== null || !all.length}
+              onClick={() => void nextAct()}
+              title="Копия текущего акта: номер +1, работы — со следующего рабочего дня"
+            >
+              {busy === "next" ? "Добавляю…" : "+ Следующий акт"}
+            </button>
+          ) : (
+            <button className="btn btn-primary" onClick={() => onScreen("wizard")} title="Мастер первого акта: шифр, работы, даты, представители">
+              + Первый акт
+            </button>
+          )}
         </div>
       </header>
       <div className="acts-tools">
@@ -774,7 +781,7 @@ export function ActsScreen({
             </table>
             {!shown.length && (
               <p className="notice">
-                {all.length ? "Нет актов под условия поиска." : "Добавьте первый акт на листе «База актов» или мастером на экране «Книга»."}
+                {all.length ? "Нет актов под условия поиска." : "Добавьте первый акт кнопкой «+ Первый акт» — откроется мастер первого акта."}
               </p>
             )}
           </div>
@@ -804,7 +811,7 @@ export function ActsScreen({
           {selected.length > 0 && (
             <div className="acts-bar" role="region" aria-label="Выбранные акты">
               <span className="acts-bar-n">
-                Выбрано {selected.length} {selected.length % 10 === 1 && selected.length % 100 !== 11 ? "акт" : "акта"}
+                Выбрано {selected.length} {plural(selected.length, "акт", "акта", "актов")}
               </span>
               <button
                 className="acts-bar-btn acts-bar-main"

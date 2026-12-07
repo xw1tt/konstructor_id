@@ -63,3 +63,39 @@ func compareVersions(a, b string) int {
 	}
 	return 0
 }
+
+// 0.52.13: мастер установки (NSIS) запускает этот установщик с ключами.
+type options struct {
+	wizard    bool   // /wizard — без вопроса «Установить?» и без окна «Готово» (их показывает мастер)
+	dir       string // /dir=<папка> — папка программы, выбранная в мастере
+	uninstall bool
+}
+
+func parseArgs(args []string) options {
+	var o options
+	for _, a := range args {
+		switch l := strings.ToLower(a); {
+		case l == "/uninstall" || l == "--uninstall":
+			o.uninstall = true
+		case l == "/wizard" || l == "--wizard":
+			o.wizard = true
+		case strings.HasPrefix(l, "/dir=") || strings.HasPrefix(l, "--dir="):
+			o.dir = strings.Trim(strings.TrimSpace(a[strings.Index(a, "=")+1:]), `"`)
+		}
+	}
+	return o
+}
+
+// chooseInstallDir — папка программы: выбранная в мастере; если это чужая непустая папка (например, «D:\» или
+// «Документы»), программа ставится в её подпапку KonstruktorID — удаление стирает папку программы целиком.
+// ours — в папке уже стоит программа (есть файл VERSION); empty — папки нет или она пуста.
+func chooseInstallDir(dir string, empty, ours func(string) bool) string {
+	dir = strings.TrimRight(dir, `\/`)
+	if len(dir) == 2 && dir[1] == ':' {
+		dir += `\`
+	}
+	if empty(dir) || ours(dir) {
+		return dir
+	}
+	return strings.TrimRight(dir, `\`) + `\KonstruktorID`
+}

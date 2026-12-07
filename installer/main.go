@@ -5,6 +5,8 @@
 //
 //	KonstruktorID-Setup.exe             — установка или обновление
 //	KonstruktorID-Setup.exe /uninstall  — удаление (так его вызывает «Установка и удаление программ»)
+//	setup-engine.exe /wizard /dir=<папка> — из мастера установки (0.52.13, installer/wizard.nsi): без своих вопросов
+//	                                      и окна «Готово»; код выхода 0 — установлено, 1 — ошибка, 2 — отменено
 package main
 
 import (
@@ -35,6 +37,8 @@ var payload []byte
 
 var version = "dev"
 
+var opts options
+
 const (
 	appName   = "Конструктор ИД"
 	windowExe = "KonstruktorID.exe" // окно программы (0.36)
@@ -63,6 +67,9 @@ var (
 )
 
 func msg(text string, flags uintptr) int {
+	if opts.wizard {
+		flags |= 0x00040000 | 0x00010000 // MB_TOPMOST | MB_SETFOREGROUND — поверх окна мастера
+	}
 	t, _ := syscall.UTF16PtrFromString(text)
 	c, _ := syscall.UTF16PtrFromString(appName)
 	r, _, _ := messageBoxW.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), flags)
@@ -106,8 +113,13 @@ type dirs struct{ install, data, startup, menu string }
 
 func paths() dirs {
 	local, roaming := os.Getenv("LOCALAPPDATA"), os.Getenv("APPDATA")
+	install := filepath.Join(local, "Programs", "KonstruktorID")
+	// 0.52.13: папку можно выбрать в мастере — она записана в «Установке и удалении программ».
+	if l := regValue(regUninst, "InstallLocation"); l != "" && hasVersion(l) {
+		install = l
+	}
 	return dirs{
-		install: filepath.Join(local, "Programs", "KonstruktorID"),
+		install: install,
 		data:    filepath.Join(local, "KonstruktorID"),
 		startup: filepath.Join(roaming, `Microsoft\Windows\Start Menu\Programs\Startup`),
 		menu:    filepath.Join(roaming, `Microsoft\Windows\Start Menu\Programs`, appName),
@@ -238,31 +250,54 @@ func waitServer() bool {
 	return false
 }
 
+// hasVersion — в папке стоит Конструктор ИД (файл VERSION кладёт установщик).
+func hasVersion(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, "VERSION"))
+	return err == nil
+}
+
+func emptyDir(dir string) bool {
+	e, err := os.ReadDir(dir)
+	return err != nil || len(e) == 0
+}
+
 func install() {
 	d := paths()
-	_, err := os.Stat(filepath.Join(d.install, "app", "server.mjs"))
+	prev := d
+	if opts.dir != "" {
+		d.install = chooseInstallDir(opts.dir, emptyDir, hasVersion)
+	}
+	_, err := os.Stat(filepath.Join(prev.install, "app", "server.mjs"))
 	upgrade := err == nil
 	q := fmt.Sprintf("Установить «%s» %s?\n\nПрограмма будет установлена в\n%s\n\nДанные (сканы, справочник нормативов) остаются в\n%s", appName, version, d.install, d.data)
 	flags := uintptr(mbYesNo | mbIconQ)
+	downgrade := false
 	if upgrade {
 		q = fmt.Sprintf("Обновить «%s» до версии %s?\n\nКниги Excel и данные не изменятся. Если Excel открыт — после обновления закройте его и откройте снова.", appName, version)
 		// Поверх более новой версии — предупреждение; по умолчанию кнопка «Нет».
-		if b, err := os.ReadFile(filepath.Join(d.install, "VERSION")); err == nil {
+		if b, err := os.ReadFile(filepath.Join(prev.install, "VERSION")); err == nil {
 			have := strings.TrimSpace(string(b))
 			switch c := compareVersions(version, have); {
 			case c < 0:
 				q = fmt.Sprintf("Внимание: установлена более новая версия «%s» — %s.\n\nЭтот установщик — старая версия %s. Если продолжить, программа вернётся к версии %s (книги и данные не изменятся).\n\nУстановить старую версию %s?", appName, have, version, version, version)
 				flags = mbYesNo | mbIconWarn | mbDefBtn2
+				downgrade = true
 			case c == 0:
 				q = fmt.Sprintf("Версия %s «%s» уже установлена.\n\nПереустановить её?", version, appName)
 			}
 		}
 	}
-	if msg(q, flags) != idYes {
-		return
+	// Мастер уже спросил про установку и папку; переспрашивает только про откат на старую версию.
+	if (!opts.wizard || downgrade) && msg(q, flags) != idYes {
+		os.Exit(2)
 	}
 
-	stopServer(d)
+	stopServer(prev)
+	// Программа переезжает в другую папку (выбрана в мастере): прежняя папка и её надстройка убираются.
+	if prev.install != d.install && hasVersion(prev.install) {
+		_ = reg("delete", regAddins, "/v", filepath.Join(prev.install, "addin", "manifest.xml"), "/f")
+		_ = os.RemoveAll(prev.install)
+	}
 	for _, sub := range []string{"app", "addin", "node"} {
 		if err := os.RemoveAll(filepath.Join(d.install, sub)); err != nil {
 			fail("удалить прежнюю версию (возможно, сервер ещё работает — перезагрузите компьютер)", err)
@@ -367,6 +402,10 @@ func install() {
 	if catalogNote != "" {
 		steps = catalogNote
 	}
+	// В мастере обычные шаги — на его последней странице; окно — только если есть что сделать особо.
+	if opts.wizard && catalogNote == "" && autostartWarn == "" {
+		return
+	}
 	msg(fmt.Sprintf("Готово! «%s» %s установлен.\n\n%s\n\nСервер запускается сам при входе в Windows.", appName, version, steps)+autostartWarn, map[bool]uintptr{true: mbOK | mbIconInfo, false: mbOK | mbIconWarn}[autostartWarn == ""])
 }
 
@@ -390,17 +429,20 @@ func uninstall() {
 			_ = interactive("certutil.exe", "-user", "-delstore", "Root", thumb).Run()
 		}
 	}
-	// Сам uninstall.exe лежит в папке программы — папку удаляет cmd после выхода.
+	// Сам uninstall.exe лежит в папке программы — папку удаляет cmd после выхода (только папку с программой).
+	if !hasVersion(d.install) {
+		msg(fmt.Sprintf("«%s» удалён. Папку программы %s удалите вручную.", appName, d.install), mbOK|mbIconInfo)
+		return
+	}
 	_ = hidden("cmd.exe", "/c", "ping 127.0.0.1 -n 3 > nul & rmdir /s /q \""+d.install+"\"").Start()
 	msg(fmt.Sprintf("«%s» удалён. Папка данных: %s", appName, d.data), mbOK|mbIconInfo)
 }
 
 func main() {
-	for _, a := range os.Args[1:] {
-		if strings.EqualFold(a, "/uninstall") || a == "--uninstall" {
-			uninstall()
-			return
-		}
+	opts = parseArgs(os.Args[1:])
+	if opts.uninstall {
+		uninstall()
+		return
 	}
 	install()
 }

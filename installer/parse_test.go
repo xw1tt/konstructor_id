@@ -44,3 +44,36 @@ func TestCompareVersions(t *testing.T) {
 		t.Fatal("compareVersions")
 	}
 }
+
+func TestParseArgs(t *testing.T) {
+	o := parseArgs([]string{"/wizard", `/dir=C:\Программы\КИД`})
+	if !o.wizard || o.dir != `C:\Программы\КИД` || o.uninstall {
+		t.Fatalf("%+v", o)
+	}
+	if o := parseArgs([]string{`--dir="D:\X Y"`}); o.dir != `D:\X Y` || o.wizard {
+		t.Fatalf("%+v", o)
+	}
+	if !parseArgs([]string{"/UNINSTALL"}).uninstall {
+		t.Fatal("uninstall")
+	}
+}
+
+func TestChooseInstallDir(t *testing.T) {
+	no := func(string) bool { return false }
+	yes := func(string) bool { return true }
+	if d := chooseInstallDir(`D:\`, no, no); d != `D:\KonstruktorID` {
+		t.Fatal(d)
+	}
+	if d := chooseInstallDir(`D:`, no, no); d != `D:\KonstruktorID` {
+		t.Fatal(d)
+	}
+	if d := chooseInstallDir(`C:\Users\a\Documents\`, no, no); d != `C:\Users\a\Documents\KonstruktorID` {
+		t.Fatal(d)
+	}
+	if d := chooseInstallDir(`C:\Tools\KID`, yes, no); d != `C:\Tools\KID` {
+		t.Fatal(d)
+	}
+	if d := chooseInstallDir(`C:\Tools\KID\`, no, yes); d != `C:\Tools\KID` {
+		t.Fatal(d)
+	}
+}

@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const nodeExe = process.argv[2];
-const version = process.argv[3] ?? "0.52.12";
+const version = process.argv[3] ?? "0.52.13";
 if (!nodeExe || !existsSync(nodeExe)) {
   console.error("Укажите путь к node.exe для Windows (Node.js 22.13 или новее).");
   process.exit(1);
@@ -109,9 +109,40 @@ rmSync(zip, { force: true });
 execFileSync("zip", ["-q", "-r", "-9", zip, "."], { cwd: payload, stdio: "inherit" });
 mkdirSync(join(root, "dist"), { recursive: true });
 const out = join(root, "dist", `KonstruktorID-Setup-${version}.exe`);
-execFileSync("go", ["build", "-trimpath", "-ldflags", `-H windowsgui -s -w -X main.version=${version}`, "-o", out, "."], {
+// Установщик на Go — «движок»: ставит программу (сертификат, надстройка, автозапуск, ярлыки, удаление).
+const engine = join(work, "setup-engine.exe");
+execFileSync("go", ["build", "-trimpath", "-ldflags", `-H windowsgui -s -w -X main.version=${version}`, "-o", engine, "."], {
   cwd: join(root, "installer"),
   stdio: "inherit",
   env: { ...process.env, GOOS: "windows", GOARCH: "amd64", CGO_ENABLED: "0", GOFLAGS: "-mod=mod", GOPROXY: "off" },
 });
+// 0.52.13: мастер установки (NSIS: «Далее», выбор папки, «Готово») вокруг движка — installer/wizard.nsi.
+// Без makensis (apt install nsis) — установщиком остаётся сам движок, как до 0.52.13.
+let makensis = true;
+try {
+  execFileSync("makensis", ["-VERSION"], { stdio: "ignore" });
+} catch {
+  makensis = false;
+}
+if (makensis) {
+  const v3 = version.split(".").map((p) => String(parseInt(p, 10) || 0));
+  while (v3.length < 3) v3.push("0");
+  execFileSync(
+    "makensis",
+    [
+      "-V2",
+      "-INPUTCHARSET",
+      "UTF8",
+      `-DVERSION=${v3.slice(0, 3).join(".")}`,
+      `-DENGINE=${engine}`,
+      `-DICON=${join(root, "installer", "files", "app.ico")}`,
+      `-DOUTFILE=${out}`,
+      join(root, "installer", "wizard.nsi"),
+    ],
+    { stdio: "inherit" },
+  );
+} else {
+  console.warn("ВНИМАНИЕ: makensis не найден — собран установщик без мастера (только движок). Установите NSIS: apt install nsis");
+  cpSync(engine, out);
+}
 console.log(`Установщик: ${out} (${(readFileSync(out).length / 1048576).toFixed(1)} МБ)`);

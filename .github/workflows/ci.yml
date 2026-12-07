@@ -74,6 +74,9 @@ jobs:
         with:
           go-version-file: installer/go.mod
       - run: npm ci
+      # 0.52.13: мастер установки (installer/wizard.nsi) собирается NSIS.
+      - name: NSIS
+        run: sudo apt-get install -y -qq nsis > /dev/null && makensis -VERSION
       - name: Node.js для Windows
         run: |
           curl -fsSL -o node-win.zip "https://nodejs.org/dist/v${NODE_WIN_VERSION}/node-v${NODE_WIN_VERSION}-win-x64.zip"

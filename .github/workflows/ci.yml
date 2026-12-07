@@ -53,9 +53,13 @@ jobs:
   installer:
     name: Установщик
     needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Пуш в main — установщик в Телеграм и в черновик релиза. Запуск вручную (Actions → CI → Run workflow на main) —
+    # только черновик релиза текущей версии, без повторной отправки в Телеграм.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: write
     env:
       NODE_WIN_VERSION: "22.23.0"
       IDK_TG_TOKEN: ${{ secrets.IDK_TG_TOKEN }}
@@ -99,7 +103,7 @@ jobs:
           retention-days: 30
       # Готовый установщик — в Телеграм тем же ботом, что и отчёты о проблемах (бот отправляет файлы до 50 МБ).
       - name: Отправка установщика в Телеграм
-        if: env.IDK_TG_TOKEN != '' && env.IDK_TG_CHAT != ''
+        if: env.IDK_TG_TOKEN != '' && env.IDK_TG_CHAT != '' && github.event_name == 'push'
         continue-on-error: true
         run: |
           f="dist/KonstruktorID-Setup-${VERSION}.exe"
@@ -108,3 +112,24 @@ jobs:
           curl -fsS --form-string "chat_id=${IDK_TG_CHAT}" --form-string "caption=Конструктор ИД ${VERSION} — установщик" \
             -F "document=@${f}" "https://api.telegram.org/bot${IDK_TG_TOKEN}/sendDocument" > /dev/null
           echo "Отправлено: $(basename "$f"), $((size / 1048576)) МБ"
+      # Черновик релиза vX.Y.Z на GitHub (как в learning-assistant): установщик и что нового — из docs/Изменения.md.
+      # Черновик видит только владелец репозитория; «Publish release» — и файл можно скачать по ссылке
+      # https://github.com/xw1tt/konstructor_id/releases/latest без аккаунта GitHub. Повторная сборка той же версии
+      # заменяет файл в черновике; уже опубликованный релиз не трогается.
+      - name: Черновик релиза на GitHub
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="dist/KonstruktorID-Setup-${VERSION}.exe"
+          tag="v${VERSION}"
+          awk -v v="$VERSION" '/^## /{if(on)exit; if(index($0,"## " v " ")==1){on=1;next}} on' "docs/Изменения.md" > notes.md
+          printf '\n---\nУстановка: скачайте %s, закройте Excel и запустите файл. Подробно — docs/Инструкция пользователя.md, раздел «Установка и запуск».\n' "$(basename "$f")" >> notes.md
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != "true" ]; then echo "Релиз $tag уже опубликован — не меняю"; exit 0; fi
+            gh release upload "$tag" "$f" --clobber
+            gh release edit "$tag" --notes-file notes.md
+          else
+            gh release create "$tag" "$f" --draft --target "$GITHUB_SHA" --title "Конструктор ИД ${VERSION}" --notes-file notes.md
+          fi
+          echo "Черновик релиза: $tag ($(basename "$f"))"

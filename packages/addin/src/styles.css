@@ -3862,8 +3862,10 @@ a.btn {
   .bk-ed {
     grid-template-columns: 330px minmax(0, 1fr);
   }
+  /* 0.52.20: боковые карточки — под карточкой строки, во втором столбце. Раньше они шли на всю ширину,
+     и прилипающий список строк налезал на них при прокрутке. */
   .bk-ed > .bk-side {
-    grid-column: 1 / -1;
+    grid-column: 2;
   }
   .bk-toc-grid {
     grid-template-columns: 1fr;

@@ -170,3 +170,31 @@ test("скан схемы с другого компьютера: вместо �
   assert.equal(await p.locator(".bk-scan iframe").count(), 0);
   await p.close();
 });
+
+test("узкое окно: прилипающий список строк не налезает на карточки справа внизу", async (t) => {
+  if (!browser) return t.skip("нет браузера");
+  const S = (k: string) => column("Схемы", k).header;
+  await e.port.insert(
+    "Схемы",
+    0,
+    Array.from({ length: 20 }, (_, i) => ({ [S("act")]: "Е2Е-1", [S("kind")]: "Схема", [S("number")]: `Н-${i + 1}`, [S("name")]: "Монтаж кабельных линий" })),
+  );
+  for (const width of [1110, 1400]) {
+    const p = await open("home", width);
+    await p.getByRole("tab", { name: /^Схемы/ }).click();
+    await p.locator(".bk-row-body").nth(2).click();
+    await p.locator(".bk-side > *").first().waitFor({ timeout: 15_000 });
+    const overlap = await p.evaluate(() => {
+      let el: HTMLElement | null = document.querySelector<HTMLElement>(".bk-side")!.parentElement;
+      while (el && !(el.scrollHeight > el.clientHeight + 5 && getComputedStyle(el).overflowY !== "visible")) el = el.parentElement;
+      (el ?? document.scrollingElement!).scrollTop = 1e6;
+      const l = document.querySelector(".bk-list")!.getBoundingClientRect();
+      return [...document.querySelectorAll(".bk-side > *")].some((s) => {
+        const x = s.getBoundingClientRect();
+        return x.left < l.right && x.right > l.left && x.top < l.bottom && x.bottom > l.top;
+      });
+    });
+    assert.equal(overlap, false, `ширина ${width}`);
+    await p.close();
+  }
+});

@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const nodeExe = process.argv[2];
-const version = process.argv[3] ?? "0.52.14";
+const version = process.argv[3] ?? "0.52.15";
 if (!nodeExe || !existsSync(nodeExe)) {
   console.error("Укажите путь к node.exe для Windows (Node.js 22.13 или новее).");
   process.exit(1);
@@ -43,6 +43,17 @@ await build({
   format: "esm",
   target: "node22",
   external: ["playwright-core", "pdfjs-dist"],
+  banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
+  logLevel: "warning",
+});
+// 0.52.15: поток сборки комплекта (pdf-lib) — отдельным файлом рядом с сервером.
+await build({
+  entryPoints: [join(root, "packages", "server", "src", "kit", "pdfWorker.ts")],
+  outfile: join(payload, "app", "pdf-worker.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
   banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
   logLevel: "warning",
 });
@@ -77,7 +88,7 @@ cpSync(realpathSync(join(root, "node_modules", "playwright-core")), join(payload
     stdio: ["ignore", "pipe", "ignore"],
   });
   rmSync(iso, { recursive: true, force: true });
-  if (!/pages=1 chars=[1-9]/.test(out)) throw new Error(`Самопроверка pdf.js не прошла: ${out}`);
+  if (!/pages=1 chars=[1-9]\d* worker=1/.test(out)) throw new Error(`Самопроверка pdf.js и потока сборки не прошла: ${out}`);
   console.log("Самопроверка pdf.js:", out.trim());
 }
 

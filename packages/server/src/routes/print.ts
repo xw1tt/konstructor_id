@@ -22,7 +22,7 @@ import { applyDocStyle, cleanStyle, styleKeyFor, type DocStyle } from "@idk/shar
 import { sweepEvery } from "./sweep.ts";
 
 /** Тело запроса печати: пакет акта и код шаблона (форма заказчика); без кода — СБД. */
-export const PrintRequest = ActBundle.extend({ template: z.string().default(DEFAULT_TEMPLATE), options: PrintOptions.default({}) });
+export const PrintRequest = ActBundle.extend({ template: z.string().default(DEFAULT_TEMPLATE), options: PrintOptions.prefault({}) });
 
 interface PrintJob {
   bundle: ActBundle;
@@ -168,7 +168,7 @@ export async function sendBundlePdf(
 /** 0.37: печать документа нескольких актов одним PDF (окно программы, «Печать выбранных»). */
 export const PrintBatch = z.object({
   template: z.string().default(DEFAULT_TEMPLATE),
-  options: PrintOptions.default({}),
+  options: PrintOptions.prefault({}),
   kind: z.enum(PRINT_KINDS),
   bundles: z.array(ActBundle).min(1).max(200),
   /** 0.52.7: двусторонняя печать — документ каждого акта с лицевой стороны. */

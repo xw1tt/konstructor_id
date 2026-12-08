@@ -5280,3 +5280,13 @@ a.btn {
     margin: 6px 0 0;
   }
 }
+
+/* 0.52.15: что нового в доступной версии. */
+.update-notes {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 13px;
+  margin: 8px 0;
+}

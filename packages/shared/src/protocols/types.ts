@@ -22,7 +22,7 @@ export const ProtoData = z.object({
   /** Город объекта — для актов комиссии. */
   city: s,
   /** Строки таблицы: ключ столбца описания → печатное значение (с результатом). */
-  rows: z.array(z.record(z.string())),
+  rows: z.array(z.record(z.string(), z.string())),
   lab: z.object({ nameAddress: s, certificate: s, head: s, tester: s }).nullable(),
   instruments: z.array(
     z.object({

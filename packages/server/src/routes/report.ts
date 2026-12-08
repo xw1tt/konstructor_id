@@ -16,7 +16,7 @@ import { attachment } from "./print.ts";
 
 export const ReportRequest = z.object({
   description: z.string().max(20_000).default(""),
-  panel: z.record(z.unknown()).default({}),
+  panel: z.record(z.string(), z.unknown()).prefault({}),
   assistant: z
     .array(z.object({ kind: z.string(), text: z.string() }))
     .max(500)

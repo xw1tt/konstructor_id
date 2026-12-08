@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ROLE_CODES, ORG_ROLE_CODES, QUALITY_DOC_TYPES } from "./roles.ts";
 
 const str = z.string().default("");
-const req = (msg: string) => z.string({ required_error: msg }).trim().min(1, msg);
+const req = (msg: string) => z.string({ error: msg }).trim().min(1, msg);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата в формате ГГГГ-ММ-ДД");
 const optDate = isoDate.nullable().default(null);
 const id = z.number().int().positive();

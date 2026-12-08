@@ -1,5 +1,6 @@
 // Экран «Настройки»: нейросети помощника (план 19), папка библиотеки компании (план 16). Выбор п.4 АОСР — в «Редакторе шаблонов».
 import { ReportProblem } from "./ReportProblem.tsx";
+import { UpdateCheck } from "./UpdateCheck.tsx";
 import type { BookState } from "./useBook.ts";
 import type { AssistantSession } from "./assistant.ts";
 import { useEffect, useState } from "react";
@@ -109,6 +110,7 @@ export function SettingsScreen({ state = null, assistant = null }: { state?: Boo
         Состав и порядок документов, «Исполнительная схема» в п.4 АОСР и постоянные тексты документов — на экране «Шаблоны»: «Документы акта» и «Тексты
         документов».
       </p>
+      <UpdateCheck />
       <ReportProblem state={state} assistant={assistant} />
     </main>
   );

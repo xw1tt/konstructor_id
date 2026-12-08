@@ -80,8 +80,16 @@ export function WizardScreen({ port, state, onClose }: { port: BookPort; state: 
     if (!Object.keys(found).length) {
       setStep(step + 1);
       scrollTo?.(0, 0);
-    }
+    } else focusFirstError();
   };
+  /** 0.52.15: к первому полю с ошибкой — на длинной странице шага ошибки не видно у кнопки «Далее». */
+  const focusFirstError = () =>
+    setTimeout(() => {
+      const el = document.querySelector(".wiz-form .field-error");
+      el?.scrollIntoView?.({ block: "center" });
+      el?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    }, 0);
+  const errCount = Object.keys(errs).length;
 
   const create = async () => {
     setBusy(true);
@@ -92,6 +100,7 @@ export function WizardScreen({ port, state, onClose }: { port: BookPort; state: 
         setErrs(r.fieldErrors);
         const first = WIZARD_STEPS.findIndex((_, i) => Object.keys(stepErrors(i, d, state.book ?? undefined)).length);
         if (first >= 0) setStep(first);
+        focusFirstError();
         return;
       }
       setDone({ issues: r.issues });
@@ -558,6 +567,14 @@ export function WizardScreen({ port, state, onClose }: { port: BookPort; state: 
         </div>
       )}
 
+      {errCount > 0 && (
+        <p className="error wiz-summary" role="alert">
+          {errCount === 1 ? "1 поле требует внимания" : `Полей, требующих внимания: ${errCount}`} — они отмечены красным выше.{" "}
+          <button className="btn btn-link" onClick={focusFirstError}>
+            К первому
+          </button>
+        </p>
+      )}
       <div className="row-actions wiz-nav">
         {step > 0 && (
           <button

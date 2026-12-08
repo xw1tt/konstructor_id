@@ -14,7 +14,15 @@ import { PrintOptions } from "@idk/shared/templates";
 import { commonRegistry, commonRegistryFiles, COMMON_NAME } from "../kit/common.ts";
 import { z } from "zod";
 import { attachment } from "./print.ts";
-import { sweepEvery } from "./sweep.ts";
+import { DiskJobs, sweepEvery } from "./sweep.ts";
+import { createReadStream } from "node:fs";
+import { join } from "node:path";
+import type { ServerResponse } from "node:http";
+
+const sendFile = (res: ServerResponse, path: string) =>
+  createReadStream(path)
+    .on("error", () => res.destroy())
+    .pipe(res);
 
 /** Тело задания: пакеты нескольких актов — больше обычного предела 1 МБ. */
 export const KIT_JSON_LIMIT = 20 * 1024 * 1024;
@@ -24,23 +32,19 @@ export const COMMON_JSON_LIMIT = 100 * 1024 * 1024;
 export const MAX_KITS = 5;
 
 export function kitRoutes(r: Router, db: Db, dataDir: string, forms: Pick<KitDeps, "templates" | "runner" | "hub"> = {}, now: () => number = Date.now) {
-  const done = new Map<string, { pdf: Buffer; name: string; at: number; q: KitRequestT }>();
-  sweepEvery(done, KIT_TTL_MS, now);
+  // 0.52.15: готовые комплекты и архивы — на диске (dataDir/tmp/jobs), в памяти только описание.
+  const done = new DiskJobs<{ name: string; q: KitRequestT }>(join(dataDir, "tmp", "jobs", "kits"), KIT_TTL_MS, MAX_KITS, now);
   r.post("/api/kit-jobs", async (c) => {
     const q = await c.body(KitRequest, KIT_JSON_LIMIT);
     const res = await assembleKit(q, { db, dataDir, ...forms });
     if (!res.ok) return new Reply(422, { error: "Комплект не собран: исправьте ошибки", issues: res.issues });
     const id = randomUUID();
-    done.set(id, { pdf: res.pdf, name: res.name, at: now(), q });
-    while (done.size > MAX_KITS) done.delete(done.keys().next().value!);
+    done.put(id, res.pdf, { name: res.name, q });
     return new Reply(201, { id, pages: res.pages, name: res.name, layout: res.layout });
   });
   const get = (id: string) => {
     const j = done.get(id);
-    if (!j || now() - j.at > KIT_TTL_MS) {
-      done.delete(id);
-      throw new HttpError(404, "Комплект не найден или устарел — соберите его заново");
-    }
+    if (!j) throw new HttpError(404, "Комплект не найден или устарел — соберите его заново");
     return j;
   };
   // Excel-файлы документов комплекта архивом (план 28).
@@ -55,8 +59,7 @@ export function kitRoutes(r: Router, db: Db, dataDir: string, forms: Pick<KitDep
     });
     c.res.end(zip);
   });
-  const actFiles = new Map<string, { zip: Buffer; name: string; at: number }>();
-  sweepEvery(actFiles, KIT_TTL_MS, now);
+  const actFiles = new DiskJobs<{ name: string }>(join(dataDir, "tmp", "jobs", "act-files"), KIT_TTL_MS, MAX_KITS, now);
   // 0.35: все документы одного акта файлами — свои формы Word/Excel заполненными, встроенные — в Excel — архивом.
   r.post("/api/act-files", async (c) => {
     const q = await c.body(
@@ -86,23 +89,19 @@ export function kitRoutes(r: Router, db: Db, dataDir: string, forms: Pick<KitDep
     if (errors.length) files.push(["Ошибки.txt", errors.join("\r\n")]);
     const id = randomUUID();
     const name = `${q.name.replace(/[\\/:*?"<>|]/g, "_")}.zip`;
-    actFiles.set(id, { zip: writeZip(files), name, at: now() });
-    while (actFiles.size > MAX_KITS) actFiles.delete(actFiles.keys().next().value!);
+    actFiles.put(id, writeZip(files), { name });
     return new Reply(201, { id, name, files: files.map(([n]) => n), errors });
   });
   r.get("/api/act-files/:id", (c) => {
     const j = actFiles.get(c.params.id);
-    if (!j || now() - j.at > KIT_TTL_MS) {
-      actFiles.delete(c.params.id);
-      throw new HttpError(404, "Архив не найден или устарел — соберите его заново");
-    }
+    if (!j) throw new HttpError(404, "Архив не найден или устарел — соберите его заново");
     c.res.writeHead(200, {
       "content-type": "application/zip",
-      "content-length": j.zip.length,
+      "content-length": j.size,
       "content-disposition": attachment(j.name),
       "cache-control": "no-store",
     });
-    c.res.end(j.zip);
+    sendFile(c.res, j.path);
   });
   // Общий реестр ИД: все комплекты объекта (задания сборки каждого комплекта) → PDF и Excel.
   const common = new Map<string, { pdf: Buffer; xlsx: Buffer; at: number }>();
@@ -148,10 +147,10 @@ export function kitRoutes(r: Router, db: Db, dataDir: string, forms: Pick<KitDep
     const j = get(c.params.job);
     c.res.writeHead(200, {
       "content-type": "application/pdf",
-      "content-length": j.pdf.length,
+      "content-length": j.size,
       "content-disposition": `${c.query.get("download") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(j.name)}`,
       "cache-control": "no-store",
     });
-    c.res.end(j.pdf);
+    sendFile(c.res, j.path);
   });
 }

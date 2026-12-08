@@ -19,8 +19,14 @@ const st = process.argv.indexOf("--selftest-pdf");
 if (st >= 0) {
   const { pdfText } = await import("./scan/read.ts");
   const { readFileSync } = await import("node:fs");
-  const r = await pdfText(readFileSync(process.argv[st + 1]));
-  console.log(`pages=${r.pages} chars=${r.text.length}`);
+  const buf = readFileSync(process.argv[st + 1]);
+  const r = await pdfText(buf);
+  // 0.52.15: и поток сборки комплекта — pdf-worker.mjs рядом с сервером запускается и считает листы.
+  const { runPdf, pdfWorkerRunning, stopPdfWorker } = await import("./kit/pdfPool.ts");
+  const c = await runPdf("countPages", [{ kind: "bytes", data: new Uint8Array(buf) }]);
+  const worker = pdfWorkerRunning() && c[0]?.ok ? c[0].pages : 0;
+  await stopPdfWorker();
+  console.log(`pages=${r.pages} chars=${r.text.length} worker=${worker}`);
   process.exit(r.text.length ? 0 : 1);
 }
 

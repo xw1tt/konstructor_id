@@ -73,7 +73,7 @@ export const publicProvider = ({ key, ...p }: Provider): ProviderPublic => ({ ..
 
 // ---------- Обмен с моделью ----------
 
-export const ToolCall = z.object({ id: z.string(), name: z.string(), arguments: z.record(z.unknown()) });
+export const ToolCall = z.object({ id: z.string(), name: z.string(), arguments: z.record(z.string(), z.unknown()) });
 export type ToolCall = z.infer<typeof ToolCall>;
 
 export const ChatMessage = z.discriminatedUnion("role", [
@@ -86,7 +86,7 @@ export const ChatMessage = z.discriminatedUnion("role", [
 export type ChatMessage = z.infer<typeof ChatMessage>;
 export type AssistantMessage = Extract<ChatMessage, { role: "assistant" }>;
 
-export const ToolDef = z.object({ name: z.string(), description: z.string(), parameters: z.record(z.unknown()) });
+export const ToolDef = z.object({ name: z.string(), description: z.string(), parameters: z.record(z.string(), z.unknown()) });
 export type ToolDef = z.infer<typeof ToolDef>;
 
 export const ChatRequest = z.object({ messages: z.array(ChatMessage).min(1), tools: z.array(ToolDef).default([]) });

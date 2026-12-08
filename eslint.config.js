@@ -2,6 +2,7 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import globals from "globals";
+import reactHooks from "eslint-plugin-react-hooks";
 
 export default tseslint.config(
   { ignores: ["**/node_modules/**", "dist/**", "build/**", "packages/addin/dist/**", "installer/**", "**/*.min.js"] },
@@ -20,6 +21,12 @@ export default tseslint.config(
       // any в коде программы — в основном обмен с Office.js без типов; видно в выводе линта, но не блокирует.
       "@typescript-eslint/no-explicit-any": "warn",
     },
+  },
+  // 0.52.15: правила хуков React. Нарушение порядка хуков — ошибка; неполные зависимости — предупреждение (часть намеренные).
+  {
+    files: ["packages/addin/src/**/*.tsx", "packages/addin/src/**/*.ts"],
+    plugins: { "react-hooks": reactHooks },
+    rules: { "react-hooks/rules-of-hooks": "error", "react-hooks/exhaustive-deps": "warn" },
   },
   {
     files: ["**/test/**", "scripts/**"],

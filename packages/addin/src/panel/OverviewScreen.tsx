@@ -1,5 +1,6 @@
 // 0.38 / редизайн 0.40: главный экран окна программы — объект, готовность актов (квадрат на акт), «Требует внимания»
 // таблицей с местом в книге, справа — комплекты, документы качества и общий журнал работ.
+import { requestCreateBook } from "./CreateBook.tsx";
 import { inExcel } from "./excelFront.ts";
 import { hubLine, useHubStatus } from "./hubSync.tsx";
 import { PrintOptionsContext, UserTemplateContext } from "./templateContext.ts";
@@ -115,7 +116,13 @@ export function OverviewScreen({
       {state.book?.missing.includes("Объект") ? (
         <p className="warn" role="status">
           В этой книге ещё нет листов конструктора.{" "}
-          <button className="btn btn-link" onClick={() => onScreen("home")}>
+          <button
+            className="btn btn-link"
+            onClick={() => {
+              requestCreateBook();
+              onScreen("home");
+            }}
+          >
             Создать книгу объекта
           </button>
         </p>

@@ -130,7 +130,7 @@ export function templateRoutes(r: Router, store: TemplateStore, now: () => numbe
     c.res.end(buf);
   });
   r.post("/api/templates/:id/markup/:token", async (c) => {
-    const q = await c.body(z.object({ choices: z.record(z.string()).default({}) }));
+    const q = await c.body(z.object({ choices: z.record(z.string(), z.string()).prefault({}) }));
     const m = mark(c.params.token);
     const choices = Object.fromEntries(Object.entries(q.choices).map(([k, v]) => [Number(k), v]));
     return new Reply(201, store.addForm(c.params.id, applyChoices(m.buf, m.type, choices), m.name));

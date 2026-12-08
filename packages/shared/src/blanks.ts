@@ -33,7 +33,7 @@ export const BlankSettings = z.object({
   /** Ключи скрытых граф и блоков. */
   hide: z.array(z.string()).default([]),
   /** Свои заголовки граф: ключ графы → заголовок. */
-  headers: z.record(z.string()).default({}),
+  headers: z.record(z.string(), z.string()).prefault({}),
 });
 export type BlankSettings = z.infer<typeof BlankSettings>;
 

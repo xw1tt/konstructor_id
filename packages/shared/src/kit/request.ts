@@ -69,7 +69,7 @@ export type KitHeader = z.infer<typeof KitHeader>;
 
 export const KitRequest = z.object({
   template: z.string().default(DEFAULT_TEMPLATE),
-  options: PrintOptions.default({}),
+  options: PrintOptions.prefault({}),
   kit: KitHeader,
   object: z.object({ name: z.string().default(""), contractNumber: z.string().default("") }),
   /** Заказчик (застройщик), подрядчик (выполнивший работы первого акта, иначе из «Объекта»), разработчик РД. */

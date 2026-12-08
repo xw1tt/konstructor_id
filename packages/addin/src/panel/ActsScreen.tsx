@@ -1,6 +1,7 @@
 // 0.37 / редизайн 0.40: экран «Акты» окна программы — таблица актов (статус, номер, работы, период, комплект, документы),
 // поиск, отбор по статусу и виду работ, плавающая панель выбранных актов; справа — карточка акта: документы акта,
 // замечания с местом в книге, подписанты, печать. «⋯» раскрывает полную карточку (материалы, подписанты, полнота).
+import { requestCreateBook } from "./CreateBook.tsx";
 import { inExcel } from "./excelFront.ts";
 import { plural } from "@idk/shared/plural";
 import { ActEditor, type ActEditTab } from "./ActEditor.tsx";
@@ -525,7 +526,25 @@ export function ActsScreen({
   };
 
   if (!book) return <p className="notice">Читаю книгу…</p>;
-  if (book.missing.includes("Акты")) return <p className="notice">В книге ещё нет листов конструктора — нажмите «Создать книгу объекта» на экране «Книга».</p>;
+  if (book.missing.includes("Акты"))
+    return (
+      <p className="notice">
+        В книге ещё нет листов конструктора.{" "}
+        {onScreen ? (
+          <button
+            className="btn btn-link"
+            onClick={() => {
+              requestCreateBook();
+              onScreen("home");
+            }}
+          >
+            Создать книгу объекта
+          </button>
+        ) : (
+          "Нажмите «Создать книгу объекта» на экране «Книга»."
+        )}
+      </p>
+    );
   const codes = (book.tables["Шифры"] ?? []).map((r) => cellText(r.v.code)).filter(Boolean);
 
   const toggle = (n: string) =>

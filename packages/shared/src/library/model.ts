@@ -37,7 +37,7 @@ export const LibRecord = z.object({
   id: z.string(),
   kind: z.enum(LIB_KINDS),
   /** Значения по ключам столбцов таблицы книги. */
-  values: z.record(Cell),
+  values: z.record(z.string(), Cell),
   scan: LibScan.nullable().default(null),
   updatedAt: z.string(),
   updatedBy: z.string().default(""),

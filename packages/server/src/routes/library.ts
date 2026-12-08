@@ -27,7 +27,7 @@ export function libraryRoutes(r: Router, lib: LibraryStore, db: Db, dataDir: str
   r.get("/api/library/:kind", (c) => lib.list(kindOf(c.params.kind), c.query.get("q") ?? ""));
   r.post("/api/library/:kind", async (c) => {
     const kind = kindOf(c.params.kind);
-    const q = await c.body(z.object({ values: z.record(Cell), fileId: z.number().int().positive().nullable().default(null) }));
+    const q = await c.body(z.object({ values: z.record(z.string(), Cell), fileId: z.number().int().positive().nullable().default(null) }));
     let scan = null;
     if (kind === "doc" && q.fileId) {
       const f = getFile(db, q.fileId);

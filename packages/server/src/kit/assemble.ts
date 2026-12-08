@@ -1,15 +1,15 @@
 // Сборка комплекта в один PDF: титул → корешки → реестр → документы по порядку реестра (план 7, §4).
-import { padToEven } from "./duplex.ts";
+import { runPdf } from "./pdfPool.ts";
+import type { PdfSource } from "./pdfOps.ts";
 import { shasOf, type HubClient } from "../hub/hub.ts";
 import { readFile } from "node:fs/promises";
-import { PDFDocument, StandardFonts, degrees, rgb, type PDFPage, type PDFFont } from "pdf-lib";
 import type { KitRequest, KitRow, FileRef } from "@idk/shared/kit/request";
 import { orgFullForm } from "@idk/shared/rules";
 import type { Organization } from "@idk/shared/schemas";
 import { DEFAULT_TEMPLATE, tiLike } from "@idk/shared/templates";
 import { renderBundlePdf } from "../routes/print.ts";
 import { htmlToPdf } from "../print/browser.ts";
-import { resolveScan, loadScan, type ScanContext } from "./files.ts";
+import { resolveScan, type ScanContext } from "./files.ts";
 import { registryHtml, coverHtml, spineHtml, tiRegistryHtml, type RegistryLine } from "./templates.ts";
 import { formOf } from "@idk/shared/acts/format";
 import type { Db } from "../db.ts";
@@ -57,44 +57,7 @@ async function dataUri(ref: FileRef, ctx: ScanContext): Promise<string | { messa
   return `data:${r.mime};base64,${(await readFile(r.path)).toString("base64")}`;
 }
 
-/**
- * Номер листа в правом нижнем углу страницы — как её видит читатель: у сканов с поворотом (/Rotate)
- * точка и направление текста пересчитываются в координаты страницы. Под номером — белая подложка,
- * чтобы он читался поверх скана.
- */
-export function stampNumber(page: PDFPage, n: number, font: PDFFont) {
-  const text = String(n);
-  // В поле страницы, ниже рамки чертежа (5 мм от края): подложка — до 13 pt от нижнего края.
-  const size = 9,
-    padX = 2,
-    padY = 1.5,
-    margin = 10,
-    bottom = 1;
-  const box = page.getCropBox();
-  const rot = ((page.getRotation().angle % 360) + 360) % 360;
-  const W = rot === 90 || rot === 270 ? box.height : box.width;
-  const tw = font.widthOfTextAtSize(text, size);
-  // Левый нижний угол подложки в видимых координатах.
-  const vx = W - margin - tw - padX * 2,
-    vy = bottom;
-  const toPage = (dx: number, dy: number): [number, number] => {
-    switch (rot) {
-      case 90:
-        return [box.x + box.width - dy, box.y + dx];
-      case 180:
-        return [box.x + box.width - dx, box.y + box.height - dy];
-      case 270:
-        return [box.x + dy, box.y + box.height - dx];
-      default:
-        return [box.x + dx, box.y + dy];
-    }
-  };
-  const r = degrees(rot);
-  const [bx, by] = toPage(vx, vy);
-  page.drawRectangle({ x: bx, y: by, width: tw + padX * 2, height: size + padY * 2, color: rgb(1, 1, 1), rotate: r });
-  const [tx, ty] = toPage(vx + padX, vy + padY + 1.2);
-  page.drawText(text, { x: tx, y: ty, size, font, color: rgb(0, 0, 0), rotate: r });
-}
+export { stampNumber } from "./stamp.ts";
 
 export interface KitDeps {
   db: Db;
@@ -160,27 +123,42 @@ export async function assembleKit(q: KitRequest, deps: KitDeps): Promise<KitResu
   if (issues.length) return { ok: false, issues };
 
   // 2. Документы по порядку реестра; нумерация листов — с первого документа после реестра.
-  const docs: PDFDocument[] = [];
+  const docs: PdfSource[] = [];
   const lines: RegistryLine[] = [];
   const counts: number[] = [];
   let next = 1;
-  for (const [i, row] of q.rows.entries()) {
-    let doc: PDFDocument;
+  // 0.52.15: печать документов — здесь (браузер), разбор сканов и подсчёт листов — в потоке сборки.
+  const sources: (PdfSource | null)[] = [];
+  for (const row of q.rows) {
     try {
-      if (row.doc) {
-        doc = await PDFDocument.load(await rowPdf(q, row, deps, template));
-      } else {
-        doc = await loadScan(resolved.get(row) as { path: string; mime: "application/pdf" });
-      }
+      sources.push(
+        row.doc
+          ? { kind: "bytes", data: new Uint8Array(await rowPdf(q, row, deps, template)) }
+          : { kind: "scan", ...(resolved.get(row) as { path: string; mime: "application/pdf" }) },
+      );
     } catch (e) {
       // браузер не найден — общая ошибка, а не строка реестра
       if ((e as { status?: number }).status === 503) throw e;
       issues.push({ row: row.row, column: row.doc ? "Вид" : "Скан", message: (e as Error).message });
+      sources.push(null);
+    }
+  }
+  const pageCounts = await runPdf(
+    "countPages",
+    sources.filter((x): x is PdfSource => x !== null),
+  );
+  let at = 0;
+  for (const [i, row] of q.rows.entries()) {
+    const src = sources[i];
+    if (!src) continue;
+    const c = pageCounts[at++]!;
+    if (!c.ok) {
+      issues.push({ row: row.row, column: row.doc ? "Вид" : "Скан", message: c.error });
       continue;
     }
-    const count = doc.getPageCount();
+    const count = c.pages;
     counts.push(count);
-    docs.push(doc);
+    docs.push(src);
     lines.push({
       n: i + 1,
       number: row.number,
@@ -262,26 +240,12 @@ export async function assembleKit(q: KitRequest, deps: KitDeps): Promise<KitResu
     front.push(await htmlToPdf(registryHtml({ title: registryTitle(q), objectLine, parties, rows: lines }), { pageNumbers: true }));
   }
 
-  // 4. Склейка.
-  const out = await PDFDocument.create();
-  out.setTitle(registryTitle(q));
-  let frontPages = 0;
-  // Титул, корешки и реестр — тоже каждый с лицевой стороны.
-  for (const src of await Promise.all(front.map((b) => PDFDocument.load(b)))) {
-    frontPages += src.getPageCount();
-    for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
-    if (k.duplex) padToEven(out, src.getPageCount());
-  }
-  // Документы — с номером листа, совпадающим с «л.» реестра (титул, корешки и реестр без номера).
+  // 4. Склейка — в потоке сборки: передние листы с лицевой стороны, документы с номером листа, как «л.» реестра.
   // 0.52.7: двусторонняя печать — пустая страница без номера после документа с нечётным числом страниц.
-  const font = await out.embedFont(StandardFonts.Helvetica);
-  let n = 1;
-  for (const src of docs) {
-    for (const p of await out.copyPages(src, src.getPageIndices())) stampNumber(out.addPage(p), n++, font);
-    if (k.duplex) padToEven(out, src.getPageCount());
-  }
-  const pdf = Buffer.from(await out.save());
+  const merged = await runPdf("mergeKit", { title: registryTitle(q), front: front.map((b) => new Uint8Array(b)), docs, duplex: !!k.duplex });
+  const pdf = Buffer.from(merged.pdf);
+  const frontPages = merged.front;
   // layout — страницы с содержанием (без пустых оборотов двусторонней печати); blank — пустых страниц.
-  const blank = out.getPageCount() - frontPages - counts.reduce((a, b) => a + b, 0);
-  return { ok: true, pdf, name: kitFileName(k), pages: out.getPageCount(), layout: { front: frontPages, docs: counts, blank } };
+  const blank = merged.pages - frontPages - counts.reduce((a, b) => a + b, 0);
+  return { ok: true, pdf, name: kitFileName(k), pages: merged.pages, layout: { front: frontPages, docs: counts, blank } };
 }

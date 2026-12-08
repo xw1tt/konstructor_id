@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { logError } from "../diag/log.ts";
-import { ZodError, type ZodType } from "zod";
+import type { ZodError, ZodType, output } from "zod";
 
 export class HttpError extends Error {
   constructor(
@@ -18,7 +18,7 @@ export interface Ctx {
   query: URLSearchParams;
   /** Тело JSON, проверенное схемой. */
   /** Тело JSON по схеме; limit — предел размера в байтах (по умолчанию 1 МБ). */
-  body<T>(schema: ZodType<T, any, any>, limit?: number): Promise<T>;
+  body<S extends ZodType>(schema: S, limit?: number): Promise<output<S>>;
   /** Числовой параметр :id. */
   id(): number;
 }

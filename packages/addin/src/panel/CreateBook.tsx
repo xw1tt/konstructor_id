@@ -13,6 +13,12 @@ type Step = { kind: "idle" } | { kind: "busy"; text: string } | { kind: "done"; 
 /** 0.32: разметка обновляется сама, один раз за сеанс панели (не вышло — кнопка для повтора). */
 let autoTried = false;
 
+/** 0.52.15: «Создать книгу объекта» с других экранов — экран создания открывается и сразу создаёт книгу. */
+let createRequested = false;
+export function requestCreateBook() {
+  createRequested = true;
+}
+
 export function CreateBook({ port, state, missing, full, flow }: { port: BookPort; state: BookState; missing: TableName[]; full: boolean; flow: CreateFlow }) {
   // Полное создание держит экран открытым до конца (flow); восстановление разметки — нет.
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -53,6 +59,11 @@ export function CreateBook({ port, state, missing, full, flow }: { port: BookPor
   };
 
   useEffect(() => {
+    if (fullMode && createRequested) {
+      createRequested = false;
+      void create();
+      return;
+    }
     if (fullMode || autoTried) return;
     autoTried = true;
     void create();

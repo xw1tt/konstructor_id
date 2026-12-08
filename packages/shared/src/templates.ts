@@ -37,15 +37,20 @@ export const PrintOptions = z.object({
   schemeEach: z.boolean().default(false),
   formSet: z.enum(FORM_SETS).default("sbd"),
   forms: z
-    .object(Object.fromEntries(FORM_DOCS.map((d) => [d, z.enum(FORM_SETS).optional()])) as Record<FormDoc, z.ZodOptional<z.ZodEnum<["sbd", "ti", "kam"]>>>)
-    .default({}),
+    .object(
+      Object.fromEntries(FORM_DOCS.map((d) => [d, z.enum(FORM_SETS).optional()])) as Record<
+        FormDoc,
+        z.ZodOptional<z.ZodEnum<{ sbd: "sbd"; ti: "ti"; kam: "kam" }>>
+      >,
+    )
+    .prefault({}),
   kjReserve: z.number().min(0).max(100).default(2),
   kjDecimals: z.number().int().min(0).max(3).nullable().default(null),
-  blanks: z.record(BlankSettings).default({}),
+  blanks: z.record(z.string(), BlankSettings).prefault({}),
   /** 0.33: оформление документов (шрифт, размеры, поля…), ключ — как у бланков. */
-  styles: z.record(DocStyle).default({}),
+  styles: z.record(z.string(), DocStyle).prefault({}),
   /** 0.52.10: постоянные тексты документов (ключи — DOC_TEXTS), пусто — по умолчанию набора. */
-  texts: z.record(z.string()).default({}),
+  texts: z.record(z.string(), z.string()).prefault({}),
 });
 export type PrintOptions = z.infer<typeof PrintOptions>;
 const OPTIONS_KEY = "idk.print";

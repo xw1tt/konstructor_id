@@ -45,7 +45,7 @@ export const UserTemplate = z.object({
   id: z.string().min(1),
   name: z.string(),
   docs: z.array(TemplateDoc),
-  print: PrintOptions.default({}),
+  print: PrintOptions.prefault({}),
   /** 0.52.8: порядок документов акта в реестре и комплекте (ключи docKey, «schemes», «quality»); нет — по умолчанию. */
   docOrder: z.array(z.string()).optional(),
 });
@@ -136,7 +136,7 @@ export const BookTemplateOverride = z.object({
   /** 0.52.8: порядок документов акта в реестре и комплекте (пусто — по умолчанию). */
   order: z.array(z.string()).default([]),
   /** 0.52.10: постоянные тексты документов книги (DOC_TEXTS) — поверх текстов шаблона. */
-  texts: z.record(z.string()).default({}),
+  texts: z.record(z.string(), z.string()).prefault({}),
 });
 export type BookTemplateOverride = z.infer<typeof BookTemplateOverride>;
 export const BOOK_TEMPLATE_SETTING = "idk.templateBook";

@@ -22,7 +22,7 @@ export const PRINT_KINDS = [...DOC_KINDS, ...CABLE_DOC_KINDS, AVK_KIND, ...PROTO
 export type PrintKind = (typeof PRINT_KINDS)[number];
 
 export const ActInput = z.object({
-  baseNumber: z.string({ required_error: "Укажите номер акта" }).trim().min(1, "Укажите номер акта"),
+  baseNumber: z.string({ error: "Укажите номер акта" }).trim().min(1, "Укажите номер акта"),
   date: isoDate,
   sectionId: optId,
   works: str,

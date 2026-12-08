@@ -30,6 +30,7 @@ import type { OcrRunner } from "./scan/read.ts";
 import type { Post } from "./ai/providers.ts";
 import type { RetryDeps } from "./ai/retry.ts";
 import { powershellRunner, type OfficeRunner } from "./forms/convert.ts";
+import { updateRoutes } from "./routes/update.ts";
 
 export const DEFAULT_UPLOAD_LIMIT = 200 * 1024 * 1024;
 
@@ -55,6 +56,8 @@ export interface AppOptions {
   ocrRunner?: OcrRunner;
   /** Для тестов: бот Телеграма для отчётов (null — не отправлять; по умолчанию — переменные IDK_TG_TOKEN/IDK_TG_CHAT). */
   telegram?: import("./diag/telegram.ts").TgConfig | null;
+  /** Для тестов: версия, запуск установщика, платформа (обновление из окна). */
+  update?: import("./routes/update.ts").UpdateDeps;
   /** 0.36: запуск окна программы (по умолчанию — KonstruktorID.exe рядом с папкой node установленной программы). */
   openWindow?: ((screen: string | undefined) => Promise<void>) | null;
   /** 0.36: сколько ждать ответа панели Excel на вызов окна. */
@@ -87,6 +90,7 @@ export function createApp(opts: AppOptions) {
   const ai = new AiStore(opts.dataDir);
   aiRoutes(api, ai, { post: opts.aiPost, retry: opts.aiRetry });
   scanRoutes(api, opts.db, opts.dataDir, ai, { ocr: opts.ocrRunner, post: opts.aiPost });
+  updateRoutes(api, opts.dataDir, { fetchImpl: opts.fetchImpl, ...opts.update });
   reportRoutes(api, { dataDir: opts.dataDir, templates, ai, reportsDir: opts.reportsDir, telegram: opts.telegram, fetchImpl: opts.fetchImpl });
   bridgeRoutes(api, { timeoutMs: opts.bridgeTimeoutMs, openWindow: opts.openWindow === undefined ? defaultWindowLauncher() : opts.openWindow });
   libraryRoutes(api, new LibraryStore(opts.dataDir), opts.db, opts.dataDir, opts.uploadLimit ?? DEFAULT_UPLOAD_LIMIT);

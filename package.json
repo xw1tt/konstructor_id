@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/server && tsc --noEmit -p packages/addin",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "bump": "node scripts/bump-version.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -12,7 +12,7 @@ import type { BookState } from "./useBook.ts";
 import { RowCard, type PendingRename } from "./card/RowCard.tsx";
 import { TableGrid } from "./grid/TableGrid.tsx";
 import { KjSummary } from "./extras/KjSummary.tsx";
-import { ActPreview, rowMarks } from "./BookScreen.tsx";
+import { ActPreview, rowMarks } from "./bookSide.tsx";
 import { PrintOptionsContext } from "./templateContext.ts";
 
 /** Столбцы кабельного журнала по набору форм (как в «Книге»). */

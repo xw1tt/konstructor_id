@@ -13,6 +13,7 @@ import type { Db } from "../db.ts";
 import { fileBySha } from "../files/locate.ts";
 import { saveFile } from "../files/store.ts";
 import { logError } from "../diag/log.ts";
+import { openSecret, sealSecret, later, SEALED } from "../secret.ts";
 import { ReportInbox, shelfName, REPORTS, TEMPLATES, type ReportInfo, type ShelfOptions } from "./reports.ts";
 
 export type ShelfKind = "report" | "template";
@@ -72,6 +73,12 @@ export class HubClient {
   ) {
     this.file = join(dataDir, "hub.json");
     this.cfg = this.load();
+    // 0.52.18: ключ, сохранённый прежней версией открытым текстом, — перезаписать зашифрованным.
+    later(() => {
+      const raw = JSON.parse(readFileSync(this.file, "utf8")) as Partial<HubConfig>;
+      if (this.cfg?.token && raw.token && !raw.token.startsWith(SEALED))
+        writeFileSync(this.file, JSON.stringify({ ...this.cfg, token: sealSecret(this.cfg.token) }, null, 2));
+    });
     this.status = { configured: !!this.cfg, url: this.cfg?.url ?? "", running: false, pulled: 0, pushed: 0, missing: 0, errors: [], at: null, online: null };
   }
 
@@ -79,7 +86,9 @@ export class HubClient {
     try {
       if (!existsSync(this.file)) return null;
       const c = JSON.parse(readFileSync(this.file, "utf8")) as HubConfig;
-      return c.url && c.token ? c : null;
+      // 0.52.18: ключ на диске зашифрован (DPAPI). Общая папка ключа не имеет — раньше такая настройка терялась при перезапуске.
+      const token = openSecret(c.token ?? "");
+      return c.url && (token || !isUrl(c.url)) ? { url: c.url, token } : null;
     } catch {
       return null;
     }
@@ -129,7 +138,7 @@ export class HubClient {
         this.cfg = { url: dir, token: "" };
       } else throw new Error("Укажите адрес сервера (https://…) или полный путь к общей папке (\\\\сервер\\папка или Z:\\папка)");
       mkdirSync(this.dataDir, { recursive: true });
-      writeFileSync(this.file, JSON.stringify(this.cfg, null, 2));
+      writeFileSync(this.file, JSON.stringify({ ...this.cfg, token: sealSecret(this.cfg.token) }, null, 2));
     }
     this.status = { ...this.status, configured: !!this.cfg, url: this.cfg?.url ?? "", online: null, errors: [] };
   }

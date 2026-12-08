@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { Provider, ProviderInput, providerProblems, publicProvider, type ProviderPublic, type Usage } from "@idk/shared/ai/model";
 import { HttpError } from "../http/router.ts";
+import { openSecret, sealSecret, later, SEALED } from "../secret.ts";
 
 const File = z.object({ active: z.string().nullable().default(null), providers: z.array(Provider).default([]) });
 type File = z.infer<typeof File>;
@@ -26,11 +27,24 @@ export class AiStore {
   ) {
     this.file = join(dataDir, "ai.json");
     this.usageFile = join(dataDir, "ai-usage.jsonl");
+    // 0.52.18: ключи, сохранённые прежними версиями открытым текстом, — перезаписать зашифрованными.
+    later(() => {
+      const raw = (() => {
+        try {
+          return File.parse(JSON.parse(readFileSync(this.file, "utf8")));
+        } catch {
+          return null;
+        }
+      })();
+      if (raw?.providers.some((p) => p.key && !p.key.startsWith(SEALED))) this.write(this.read());
+    });
   }
 
   private read(): File {
     try {
-      return File.parse(JSON.parse(readFileSync(this.file, "utf8")));
+      const f = File.parse(JSON.parse(readFileSync(this.file, "utf8")));
+      // 0.52.18: ключи на диске зашифрованы (DPAPI); в памяти — открытые.
+      return { ...f, providers: f.providers.map((p) => ({ ...p, key: openSecret(p.key ?? "") })) };
     } catch {
       return File.parse({});
     }
@@ -38,7 +52,7 @@ export class AiStore {
   private write(f: File) {
     mkdirSync(this.dataDir, { recursive: true });
     const tmp = `${this.file}.${randomUUID()}.tmp`;
-    writeFileSync(tmp, JSON.stringify(f, null, 2));
+    writeFileSync(tmp, JSON.stringify({ ...f, providers: f.providers.map((p) => ({ ...p, key: sealSecret(p.key ?? "") })) }, null, 2));
     renameSync(tmp, this.file);
   }
 

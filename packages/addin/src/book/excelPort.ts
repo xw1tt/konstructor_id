@@ -15,6 +15,7 @@ import * as sel from "./excel/selection.ts";
 import * as sheets from "./excel/sheets.ts";
 import * as markup from "./excel/markup.ts";
 import { applyImportant } from "./excel/paint.ts";
+import { backupBook, backupList, type BackupList, type BackupResult } from "./bookBackup.ts";
 
 export type { ChangeEvent, MergeReport, Selection };
 
@@ -120,6 +121,13 @@ export class ExcelPort implements TableStore {
   }
   activateSheet(name: string) {
     return sheets.activateSheet(name);
+  }
+  /** 0.52.16: резервная копия файла книги на сервер; список копий. */
+  backupBook(): Promise<BackupResult> {
+    return backupBook();
+  }
+  backupInfo(): Promise<BackupList> {
+    return backupList();
   }
   filterBy(table: TableName, header: string, value: string) {
     return sel.filterBy(this.store, table, header, value);

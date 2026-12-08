@@ -37,6 +37,7 @@ import type { Book } from "@idk/shared/workbook/records";
 import { libKindOf } from "@idk/shared/library/model";
 import { libraryApi } from "./libraryApi.ts";
 import { sendToLibrary } from "./library.ts";
+import { SchemesFromFolder } from "./extras/SchemesFromFolder.tsx";
 
 type TabId = "toc" | "requisites" | "reps" | "acts" | "materials" | "schemes" | "volumes" | "cables" | "tests" | "kits" | "ojr";
 interface Tab {
@@ -1626,6 +1627,11 @@ export function BookScreen({
           );
         })}
       </nav>
+      {tab !== "toc" && current?.tables.includes("Схемы") && (
+        <div className="row-actions sff-bar">
+          <SchemesFromFolder port={port} book={book} onDone={() => state.refresh()} />
+        </div>
+      )}
       {tab === "toc" ? toc() : editor()}
       {tab === "toc" && error && (
         <p className="error" role="alert">

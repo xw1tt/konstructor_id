@@ -97,6 +97,12 @@ export class FilePort implements BookPort {
   async activateSheet(_name?: string): Promise<void> {
     throw new Error(NO_EXCEL);
   }
+  async backupBook(): Promise<import("./bookBackup.ts").BackupResult> {
+    throw new Error(NO_EXCEL);
+  }
+  async backupInfo(): Promise<import("./bookBackup.ts").BackupList> {
+    throw new Error(NO_EXCEL);
+  }
   async filterBy(): Promise<void> {
     throw new Error(NO_EXCEL);
   }

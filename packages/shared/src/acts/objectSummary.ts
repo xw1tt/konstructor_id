@@ -4,7 +4,7 @@ import { hasUploadedScan, type Book } from "../workbook/records.ts";
 import type { ImportantMap } from "../workbook/important.ts";
 import type { Issue } from "../workbook/bundle.ts";
 import { buildBundle } from "../workbook/bundle.ts";
-import { checkActs } from "../check/predelivery.ts";
+import { checkActs, expiringAuthorities } from "../check/predelivery.ts";
 import { cellText, parseDateCell } from "../workbook/values.ts";
 import { actsOverview, type ActOverview } from "./overview.ts";
 
@@ -85,6 +85,7 @@ export function objectSummary(book: Book, important: ImportantMap, today: string
     today,
   );
   for (const w of warnings) attention.push({ ...w, level: "warn" });
+  for (const w of expiringAuthorities(book, today)) attention.push({ ...w, level: "warn" });
 
   const kitList = kits.map((k) => ({
     number: k,

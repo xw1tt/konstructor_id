@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { shasOf, type HubClient } from "../hub/hub.ts";
-import { createReadStream, statSync } from "node:fs";
-import { join } from "node:path";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { basename, extname, join, resolve, sep } from "node:path";
 import type { Db } from "../db.ts";
 import { Router, Reply, HttpError, notFound } from "../http/router.ts";
 import { saveFile, getFile, tooBig } from "../files/store.ts";
-import { fileBySha, folderFiles, locateScan, scanFolders } from "../files/locate.ts";
+import { fileBySha, folderFiles, locateScan, scanFolders, SCAN_MIME } from "../files/locate.ts";
 import { relative } from "node:path";
 
 export function fileRoutes(r: Router, db: Db, dataDir: string, uploadLimit: number, hub?: HubClient) {
@@ -57,6 +57,38 @@ export function fileRoutes(r: Router, db: Db, dataDir: string, uploadLimit: numb
     const all = folders.flatMap((f) => folderFiles(f, true).map((e) => ({ name: e.name, path: relative(f, e.path), size: e.size })));
     const hit = q ? all.filter((e) => e.path.toLowerCase().includes(q)) : all;
     return { folders, total: hit.length, files: hit.slice(0, body.limit) };
+  });
+  /** 0.52.16: файлы папки (с подпапками) для «Схемы из папки» и «Сканы материалов пачкой»: путь от папки через «/». */
+  r.post("/api/files/list-folder", async (c) => {
+    const body = await c.body(z.object({ folder: z.string().min(1) }));
+    const folder = resolve(body.folder.trim());
+    if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new HttpError(404, `Папка не найдена: ${folder}`);
+    const files = folderFiles(folder, true).map((e) => ({ path: relative(folder, e.path).split(sep).join("/"), size: e.size }));
+    return { folder, files };
+  });
+  /** 0.52.16: выбранные файлы папки — в хранилище программы (ссылка «Скан» в книге). Только файлы внутри этой папки. */
+  r.post("/api/files/import", async (c) => {
+    const body = await c.body(z.object({ folder: z.string().min(1), paths: z.array(z.string()).min(1).max(2000) }));
+    const folder = resolve(body.folder.trim());
+    const out: ({ ok: true; id: number; sha256: string; name: string } | { ok: false; message: string })[] = [];
+    for (const rel of body.paths) {
+      const abs = resolve(folder, rel);
+      const mime = SCAN_MIME[extname(abs).toLowerCase()];
+      if (!abs.startsWith(folder + sep) || !mime || !existsSync(abs)) {
+        out.push({ ok: false, message: `Файл не найден в папке: ${rel}` });
+        continue;
+      }
+      try {
+        const size = statSync(abs).size;
+        const name = basename(abs);
+        const f = await saveFile(db, dataDir, createReadStream(abs), { name, mime }, Math.max(size + 1, uploadLimit));
+        hub?.uploaded(f.sha256);
+        out.push({ ok: true, id: f.id, sha256: f.sha256, name });
+      } catch (e) {
+        out.push({ ok: false, message: `${rel}: ${(e as Error).message}` });
+      }
+    }
+    return { items: out };
   });
   r.post("/api/files", async (c) => {
     const mime = (c.req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();

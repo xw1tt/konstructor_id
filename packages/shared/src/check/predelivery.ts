@@ -1,7 +1,7 @@
 // Проверка перед сдачей ИД: то, за что технадзор обычно возвращает документы. Только предупреждения — печать, сборку
 // и прочие действия программа не блокирует. Каждое предупреждение указывает ячейку книги (как ошибки печати).
 import type { RoleCode } from "../roles.ts";
-import { roleFromBook } from "../workbook/schema.ts";
+import { column, roleFromBook } from "../workbook/schema.ts";
 import { cellText, parseDateCell, splitRefs, type CellValue } from "../workbook/values.ts";
 import { hasUploadedScan, type Book, type BookRow } from "../workbook/records.ts";
 import type { Issue } from "../workbook/bundle.ts";
@@ -162,4 +162,38 @@ export function warningsText(n: number): string {
     m100 = n % 100;
   const w = m10 === 1 && m100 !== 11 ? "предупреждение" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "предупреждения" : "предупреждений";
   return `${n} ${w}`;
+}
+
+/**
+ * 0.52.16: полномочия представителя скоро кончаются (в ближайшие days дней), а замены по этой роли нет —
+ * после этой даты новые акты останутся без подписи. Предупреждение заранее, а не на уже напечатанном акте.
+ */
+export function expiringAuthorities(book: Book, today: string, days = 30): Warning[] {
+  const reps = book.tables["Представители"] ?? [];
+  const limit = new Date(`${today}T00:00:00Z`);
+  limit.setUTCDate(limit.getUTCDate() + days);
+  const until = limit.toISOString().slice(0, 10);
+  const out: Warning[] = [];
+  for (const r of reps) {
+    const to = iso(r.v.validTo);
+    const name = cellText(r.v.fullName ?? null);
+    if (!to || !name || to < today || to > until) continue;
+    const role = roleOf(cellText(r.v.role ?? null));
+    // Есть другой представитель той же роли, чьи полномочия идут дальше, — замена уже внесена.
+    const replaced = reps.some((x) => {
+      if (x === r || roleOf(cellText(x.v.role ?? null)) !== role) return false;
+      const xTo = iso(x.v.validTo);
+      return xTo === null || xTo > to;
+    });
+    if (replaced) continue;
+    const left = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+    out.push({
+      act: "",
+      table: "Представители",
+      row: r.row,
+      column: column("Представители", "validTo").header,
+      message: `Полномочия «${name}» действуют по ${ru(to)} (${left ? `осталось ${left} дн.` : "последний день"}) — внесите продлённое полномочие или нового представителя`,
+    });
+  }
+  return out;
 }

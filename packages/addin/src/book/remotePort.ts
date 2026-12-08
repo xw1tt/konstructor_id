@@ -148,6 +148,12 @@ export class RemotePort implements BookPort {
   async activateSheet(name: string) {
     await this.c("activateSheet", name);
   }
+  backupBook() {
+    return this.c<import("./bookBackup.ts").BackupResult>("backupBook");
+  }
+  backupInfo() {
+    return this.c<import("./bookBackup.ts").BackupList>("backupInfo");
+  }
   async filterBy(table: TableName, header: string, value: string) {
     await this.c("filterBy", table, header, value);
   }

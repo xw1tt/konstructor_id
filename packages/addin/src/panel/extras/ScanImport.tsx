@@ -11,6 +11,17 @@ import { apiUpload, apiSend } from "../../api.ts";
 import { searchOptions } from "../card/search.ts";
 import { cellText } from "@idk/shared/workbook/values";
 import { addQualityDoc } from "./addDoc.ts";
+import { column } from "@idk/shared/workbook/schema";
+
+/** «Папка сканов» объекта: несколько — через «;». Запоминается последняя выбранная. */
+const FOLDER_KEY = "idk.materialScanFolder";
+const storedFolder = () => {
+  try {
+    return localStorage.getItem(FOLDER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
 
 const LABELS = QUALITY_DOC_TYPES.map((t) => QUALITY_DOC_LABELS[t]);
 interface Hit {
@@ -32,7 +43,9 @@ interface Identified {
 }
 interface Item {
   key: string;
-  file: File;
+  /** Имя файла (для показа); путь в папке — для сканов «из папки». */
+  name: string;
+  file: File | null;
   status: "reading" | "ready" | "error" | "added";
   error: string;
   note: string;
@@ -56,6 +69,17 @@ export function ScanImport({ port, state }: { port: BookPort; state: BookState }
   const [over, setOver] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [folder, setFolder] = useState(
+    () =>
+      storedFolder() ||
+      cellText(state.book?.object.scanFolder ?? null)
+        .split(/[;\n]/)
+        .map((x) => x.trim())
+        .filter(Boolean)[0] ||
+      "",
+  );
+  const [folderMsg, setFolderMsg] = useState("");
   if (!state.book) return null;
   const mats = (state.book.tables["Материалы"] ?? [])
     .map((m) => ({
@@ -68,14 +92,16 @@ export function ScanImport({ port, state }: { port: BookPort; state: BookState }
   const names = mats.map((m) => m.name);
   const patch = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
 
-  const pick = async (files: File[]) => {
-    const fresh: Item[] = files.map((file, i) => ({
-      key: `${Date.now()}-${i}-${file.name}`,
+  const pick = (files: File[]) => run(files.map((file) => ({ name: file.name, file, uploaded: null })));
+  const run = async (src: { name: string; file: File | null; uploaded: Item["uploaded"] }[]) => {
+    const fresh: Item[] = src.map(({ name, file, uploaded }, i) => ({
+      key: `${Date.now()}-${i}-${name}`,
+      name,
       file,
       status: "reading",
       error: "",
       note: "",
-      uploaded: null,
+      uploaded,
       res: null,
       type: LABELS[0],
       number: "",
@@ -90,7 +116,7 @@ export function ScanImport({ port, state }: { port: BookPort; state: BookState }
     setBusy(true);
     for (const it of fresh) {
       try {
-        const up = await apiUpload(it.file, it.file.name);
+        const up = it.uploaded ?? (await apiUpload(it.file!, it.name));
         const r = await apiSend<Identified>("POST", `/api/files/${up.id}/identify`, { materials: mats, today: today() });
         patch(it.key, {
           status: "ready",
@@ -135,6 +161,50 @@ export function ScanImport({ port, state }: { port: BookPort; state: BookState }
   };
   const ready = items.filter((x) => x.status === "ready");
 
+  // 0.52.16: сканы из папки — без перетаскивания. Уже приложенные к документам (то же имя файла в «Док.N: скан»)
+  // и уже стоящие в списке пропускаются; остальные сохраняются в программе и разбираются по очереди.
+  const fromFolder = async () => {
+    setFolderMsg("");
+    try {
+      localStorage.setItem(FOLDER_KEY, folder);
+    } catch {
+      /* без хранилища — до закрытия окна */
+    }
+    setBusy(true);
+    try {
+      const r = await apiSend<{ folder: string; files: { path: string }[] }>("POST", "/api/files/list-folder", { folder });
+      const base = (p: string) => p.split("/").pop()!.toLowerCase();
+      const have = new Set<string>();
+      const fileCols = ["1", "2", "3"].map((k) => `d${k}file`).filter((k) => column("Материалы", k));
+      for (const m of state.book!.tables["Материалы"] ?? [])
+        for (const k of fileCols) if (cellText(m.v[k] ?? null)) have.add(cellText(m.v[k] ?? null).toLowerCase());
+      for (const x of items) have.add(x.name.toLowerCase());
+      const todo = r.files.filter((f) => !have.has(base(f.path)));
+      if (!todo.length) {
+        setFolderMsg(r.files.length ? "Новых сканов в папке нет: все уже приложены к документам или стоят в списке ниже." : "В папке нет PDF, JPG или PNG.");
+        return;
+      }
+      if (todo.length > 100) {
+        setFolderMsg(`В папке ${todo.length} новых сканов — берутся первые 100. Остальные — следующим нажатием.`);
+        todo.length = 100;
+      }
+      const { items: saved } = await apiSend<{ items: ({ ok: true; id: number; sha256: string; name: string } | { ok: false; message: string })[] }>(
+        "POST",
+        "/api/files/import",
+        { folder: r.folder, paths: todo.map((f) => f.path) },
+      );
+      const bad = saved.filter((x): x is { ok: false; message: string } => !x.ok);
+      if (bad.length) setFolderMsg(`Не прочитаны: ${bad.map((b) => b.message).join("; ")}`);
+      setFolderOpen(false);
+      setBusy(false);
+      await run(saved.flatMap((x) => (x.ok ? [{ name: x.name, file: null, uploaded: { id: x.id, name: x.name, sha256: x.sha256 } }] : [])));
+    } catch (e) {
+      setFolderMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div
       className={"extras scan-import" + (over ? " scan-drop" : "")}
@@ -173,6 +243,9 @@ export function ScanImport({ port, state }: { port: BookPort; state: BookState }
             }}
           />
         </label>
+        <button className="btn" disabled={busy} onClick={() => setFolderOpen(!folderOpen)} title="Взять новые сканы из папки объекта">
+          Из папки…
+        </button>
         {ready.length > 1 && (
           <button className="btn btn-primary" disabled={busy} onClick={() => void add(ready)}>
             Добавить все ({ready.length})
@@ -184,10 +257,22 @@ export function ScanImport({ port, state }: { port: BookPort; state: BookState }
           </button>
         )}
       </div>
+      {folderOpen && (
+        <div className="sff-form">
+          <label>
+            <span className="muted">Папка со сканами (с подпапками)</span>
+            <input className="mono" value={folder} placeholder="D:\Объект\Сканы" onChange={(e) => setFolder(e.target.value)} />
+          </label>
+          <button className="btn btn-primary" disabled={busy || !folder.trim()} onClick={() => void fromFolder()}>
+            Разобрать новые сканы
+          </button>
+        </div>
+      )}
+      {folderMsg && <p className="notice">{folderMsg}</p>}
       {items.map((it) => (
         <div key={it.key} className={"scan-card setting" + (it.status === "added" ? " scan-done" : "")}>
           <div className="scan-head">
-            <b>{it.file.name}</b> {it.status === "reading" && <span className="muted">— читаю…</span>}
+            <b>{it.name}</b> {it.status === "reading" && <span className="muted">— читаю…</span>}
             {it.status === "added" && <span className="notice">— {it.note}</span>}
             <button
               className="btn btn-link"

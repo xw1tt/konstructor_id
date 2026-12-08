@@ -70,3 +70,79 @@ test("акт без кабелей: КЖ и протокол изоляции «
   assert.ok(!broken.some((t) => /КЖ|Кабельный журнал|изоляц/i.test(t)), `не должны быть «не печатаются»: ${broken.join(" | ")}`);
   await p.close();
 });
+
+test("«Схемы из папки»: файл с номером акта в имени находится, привязывается к акту и попадает в «Схемы» со ссылкой", async (t) => {
+  if (!browser) return t.skip("нет браузера");
+  const { mkdtempSync, writeFileSync, mkdirSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "idk-schemes-"));
+  mkdirSync(join(dir, "Этаж 1"));
+  const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
+  writeFileSync(join(dir, "Этаж 1", "Схема Е2Е-2 лотки.pdf"), pdf);
+  writeFileSync(join(dir, "прочее.pdf"), pdf);
+  const H = (k: string) => column("Акты", k).header;
+  const actsNow = (await e.port.read("Акты"))!;
+  if (!actsNow.rows.some((r) => String(r[actsNow.headers.indexOf(H("baseNumber"))] ?? "") === "Е2Е-2"))
+    await e.port.insert("Акты", 0, [{ [H("baseNumber")]: "Е2Е-2", [H("works")]: "Монтаж кабеля" }]);
+
+  const p = await open("home");
+  await p.getByRole("tab", { name: /^Схемы/ }).click();
+  await p.getByRole("button", { name: "Схемы из папки…" }).click();
+  await p.locator(".sff input.mono").fill(dir);
+  await p.getByRole("button", { name: "Найти файлы" }).click();
+  const row = p.locator(".sff-table tr").filter({ hasText: "Схема Е2Е-2 лотки.pdf" });
+  await row.waitFor({ timeout: 15_000 });
+  assert.equal(await row.locator("select").inputValue(), "Е2Е-2");
+  assert.equal(await p.locator(".sff-table tr").filter({ hasText: "прочее.pdf" }).locator("select").inputValue(), "");
+  await p.getByRole("button", { name: /Добавить отмеченные \(1\)/ }).click();
+  await p.getByText("Добавлено схем: 1.").waitFor({ timeout: 15_000 });
+
+  const sheet = (await e.port.read("Схемы"))!;
+  const S = (k: string) => sheet.headers.indexOf(column("Схемы", k).header);
+  const added = sheet.rows.filter((r) => String(r[S("act")]) === "Е2Е-2");
+  assert.equal(added.length, 1, JSON.stringify(sheet.rows));
+  assert.equal(String(added[0]![S("number")]), "Схема Е2Е-2 лотки");
+  assert.equal(String(added[0]![S("file")]), "Схема Е2Е-2 лотки.pdf");
+  await p.close();
+});
+
+test("«Документы по сканам → Из папки»: уже приложенный скан пропускается, новый разбирается", async (t) => {
+  if (!browser) return t.skip("нет браузера");
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { PDFDocument, StandardFonts } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  const page = doc.addPage();
+  page.drawText("Certificate of conformity No RU C-RU.AB12.B.00123 valid until 01.01.2030", {
+    x: 30,
+    y: 700,
+    size: 11,
+    font: await doc.embedFont(StandardFonts.Helvetica),
+  });
+  const bytes = await doc.save();
+  const dir = mkdtempSync(join(tmpdir(), "idk-scans-"));
+  writeFileSync(join(dir, "старый.pdf"), bytes);
+  writeFileSync(join(dir, "новый сертификат.pdf"), bytes);
+  const M = (k: string) => column("Материалы", k).header;
+  await e.port.insert("Материалы", 0, [
+    { [M("name")]: "Кабель Е2Е", [M("unit")]: "м", [M("d1type")]: "Сертификат соответствия", [M("d1number")]: "1", [M("d1file")]: "старый.pdf" },
+  ]);
+
+  const p = await open("home");
+  await p.getByRole("tab", { name: /^Материалы/ }).click();
+  const box = p.locator(".scan-import").first();
+  await box.getByRole("button", { name: "Из папки…" }).click();
+  await box.locator("input.mono").fill(dir);
+  await box.getByRole("button", { name: "Разобрать новые сканы" }).click();
+  const card = box.locator(".scan-card").filter({ hasText: "новый сертификат.pdf" });
+  await card.waitFor({ timeout: 20_000 });
+  await card.getByText("читаю").waitFor({ state: "detached", timeout: 60_000 });
+  assert.equal(await box.locator(".scan-card").filter({ hasText: "старый.pdf" }).count(), 0, "приложенный скан не предлагается");
+  // Повторное нажатие: новых нет — оба уже в списке или приложены.
+  await box.getByRole("button", { name: "Из папки…" }).click();
+  await box.getByRole("button", { name: "Разобрать новые сканы" }).click();
+  await box.getByText(/Новых сканов в папке нет/).waitFor({ timeout: 10_000 });
+  await p.close();
+});

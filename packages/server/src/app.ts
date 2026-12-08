@@ -31,6 +31,7 @@ import type { Post } from "./ai/providers.ts";
 import type { RetryDeps } from "./ai/retry.ts";
 import { powershellRunner, type OfficeRunner } from "./forms/convert.ts";
 import { updateRoutes } from "./routes/update.ts";
+import { bookBackupRoutes } from "./routes/bookBackup.ts";
 
 export const DEFAULT_UPLOAD_LIMIT = 200 * 1024 * 1024;
 
@@ -90,6 +91,7 @@ export function createApp(opts: AppOptions) {
   const ai = new AiStore(opts.dataDir);
   aiRoutes(api, ai, { post: opts.aiPost, retry: opts.aiRetry });
   scanRoutes(api, opts.db, opts.dataDir, ai, { ocr: opts.ocrRunner, post: opts.aiPost });
+  bookBackupRoutes(api, opts.dataDir);
   updateRoutes(api, opts.dataDir, { fetchImpl: opts.fetchImpl, ...opts.update });
   reportRoutes(api, { dataDir: opts.dataDir, templates, ai, reportsDir: opts.reportsDir, telegram: opts.telegram, fetchImpl: opts.fetchImpl });
   bridgeRoutes(api, { timeoutMs: opts.bridgeTimeoutMs, openWindow: opts.openWindow === undefined ? defaultWindowLauncher() : opts.openWindow });

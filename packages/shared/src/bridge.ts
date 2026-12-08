@@ -31,6 +31,8 @@ export const BRIDGE_METHODS = [
   "applyImportant",
   "activeCell",
   "setActiveCell",
+  "backupBook",
+  "backupInfo",
   "rows.count",
   "rows.read",
   "rows.write",

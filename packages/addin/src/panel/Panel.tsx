@@ -53,6 +53,7 @@ import { BUILTIN_SBD, type UserTemplate } from "@idk/shared/forms/template";
 import type { ScreenId } from "./screens.ts";
 import type { Catalog } from "@idk/shared/catalog/model";
 import { CatalogContext, loadCatalog, workListNames } from "./catalogApi.ts";
+import { dailyBookBackup } from "../book/bookBackup.ts";
 
 /** Создание книги идёт в несколько шагов; пока оно идёт, панель не переключается на разделы,
  *  хотя таблицы уже появились (иначе экран с предложением переноса пропал бы). */
@@ -325,6 +326,13 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
   useEffect(() => {
     if (neededOn && state.book) void applySheets(true).catch(() => undefined);
   }, [tplKey, neededOn, !!state.book]);
+  // 0.52.16: копия книги раз в день — только панель Excel (у окна книги-файла нет), когда книга размечена.
+  const backedUp = useRef(false);
+  useEffect(() => {
+    if (backedUp.current || !port.autoSync || !state.book || state.book.missing.includes("Акты")) return;
+    backedUp.current = true;
+    void dailyBookBackup();
+  }, [!!state.book]);
   const flow: CreateFlow = {
     start: () => setCreating(true),
     finish: () => {
@@ -403,7 +411,7 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
                     ) : screen === "wizard" ? (
                       <WizardScreen port={port} state={state} onClose={() => setScreen("home")} />
                     ) : screen === "settings" ? (
-                      <SettingsScreen state={state} assistant={assistant} />
+                      <SettingsScreen state={state} assistant={assistant} port={port} />
                     ) : screen === "assistant" ? (
                       <AssistantScreen
                         port={port}

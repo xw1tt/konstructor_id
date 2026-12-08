@@ -87,3 +87,21 @@ test("0.46: документ качества — по загруженному 
   assert.equal(w2.filter((x) => x.table === "ДокументыКачества" && x.column === "Скан").length, 0);
   assert.equal(w2.filter((x) => /нет загруженного документа качества/.test(x.message)).length, 0);
 });
+
+test("0.52.16: полномочия скоро кончаются, замены нет — предупреждение; есть замена — нет", async () => {
+  const { expiringAuthorities } = await import("@idk/shared/check/predelivery");
+  const { column } = await import("@idk/shared/workbook/schema");
+  const TO = column("Представители", "validTo").header;
+  const r: any = aov1Records();
+  r["Представители"][1][TO] = d("2026-11-10");
+  const book = await readBook(new MemoryWorkbook(r));
+  const w = expiringAuthorities(book, "2026-10-27");
+  assert.equal(w.length, 1);
+  assert.match(w[0]!.message, /«Аксенов А\.М\.» действуют по 10\.11\.2026 \(осталось 14 дн\.\)/);
+  assert.equal(expiringAuthorities(book, "2026-09-01").length, 0, "далеко — рано предупреждать");
+  assert.equal(expiringAuthorities(book, "2026-11-11").length, 0, "уже кончились — это проверка акта");
+  const r2: any = aov1Records();
+  r2["Представители"][1][TO] = d("2026-11-10");
+  r2["Представители"].push({ ...r2["Представители"][1], ФИО: "Новиков Н.Н.", [TO]: d("2027-12-31") });
+  assert.equal(expiringAuthorities(await readBook(new MemoryWorkbook(r2)), "2026-10-27").length, 0);
+});

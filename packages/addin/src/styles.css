@@ -5290,3 +5290,51 @@ a.btn {
   font-size: 13px;
   margin: 8px 0;
 }
+
+/* 0.52.16: «Схемы из папки» и «Сканы материалов пачкой». */
+.sff {
+  background: var(--paper);
+  border: 1px solid var(--line, #d8d2c4);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0 0 16px;
+  width: 100%;
+}
+.sff-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.sff-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: end;
+}
+.sff-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 260px;
+  flex: 1;
+}
+.sff-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.sff-table th,
+.sff-table td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line, #e6e1d6);
+  vertical-align: middle;
+}
+.sff-table td.mono {
+  word-break: break-all;
+}
+.sff-bar {
+  margin-bottom: 10px;
+}

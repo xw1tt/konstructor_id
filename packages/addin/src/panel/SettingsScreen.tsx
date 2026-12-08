@@ -1,6 +1,8 @@
 // Экран «Настройки»: нейросети помощника (план 19), папка библиотеки компании (план 16). Выбор п.4 АОСР — в «Редакторе шаблонов».
 import { ReportProblem } from "./ReportProblem.tsx";
 import { UpdateCheck } from "./UpdateCheck.tsx";
+import { BookBackups } from "./BookBackups.tsx";
+import type { BookPort } from "../book/bookPort.ts";
 import type { BookState } from "./useBook.ts";
 import type { AssistantSession } from "./assistant.ts";
 import { useEffect, useState } from "react";
@@ -41,7 +43,11 @@ function VersionInfo() {
 import { AiSettings } from "./AiSettings.tsx";
 import { HubSettings } from "./hubSync.tsx";
 
-export function SettingsScreen({ state = null, assistant = null }: { state?: BookState | null; assistant?: AssistantSession | null } = {}) {
+export function SettingsScreen({
+  state = null,
+  assistant = null,
+  port = null,
+}: { state?: BookState | null; assistant?: AssistantSession | null; port?: BookPort | null } = {}) {
   const [dir, setDir] = useState("");
   const [cur, setCur] = useState<{ dir: string; isDefault: boolean } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -110,6 +116,7 @@ export function SettingsScreen({ state = null, assistant = null }: { state?: Boo
         Состав и порядок документов, «Исполнительная схема» в п.4 АОСР и постоянные тексты документов — на экране «Шаблоны»: «Документы акта» и «Тексты
         документов».
       </p>
+      {port && state?.book && <BookBackups port={port} />}
       <UpdateCheck />
       <ReportProblem state={state} assistant={assistant} />
     </main>

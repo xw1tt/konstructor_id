@@ -47,6 +47,8 @@ export function executor(port: ExcelPort): Record<BridgeMethod, Exec> {
     selectCell: (t, r, h) => port.selectCell(t, r, h),
     selectSheetCell: (s, r, c) => port.selectSheetCell(s, r, c),
     activateSheet: (s) => port.activateSheet(s),
+    backupBook: () => port.backupBook(),
+    backupInfo: () => port.backupInfo(),
     filterBy: (t, h, v) => port.filterBy(t, h, v),
     tableSheetOffset: (t) => port.tableSheetOffset(t),
     tableStartColumn: (t) => port.tableStartColumn(t),

@@ -969,8 +969,10 @@ export function BookScreen({
                 </>
               )}
             </>
-          ) : (
+          ) : acts.length ? (
             "все акты собираются"
+          ) : (
+            "актов пока нет"
           ),
         count: acts.length,
         level: blocked ? "critical" : warn ? "warn" : "ok",
@@ -981,6 +983,8 @@ export function BookScreen({
           <>
             <b>{noScan}</b> {word(noScan, "документ", "документа", "документов")} качества без скана
           </>
+        ) : !n("Материалы") ? (
+          "материалов пока нет"
         ) : (
           "документы качества со сканами"
         ),
@@ -993,8 +997,10 @@ export function BookScreen({
           <>
             <b>{schemesNoScan}</b> без скана
           </>
-        ) : (
+        ) : n("Схемы") ? (
           "сканы приложены"
+        ) : (
+          "схем пока нет"
         ),
         count: n("Схемы"),
         level: schemesNoScan ? "warn" : "ok",

@@ -164,3 +164,16 @@ test("ход разговора: вызовы инструментов, резу
     /строка 1.*Акт под курсором/s,
   );
 });
+
+test("0.52.14: строка сдвинулась после предложения — правка не применяется", async () => {
+  const wb = new MemoryWorkbook(aov1Records() as any);
+  const before = await readBook(wb);
+  const upd = validateChange(before, "update", { table: "Схемы", row: 1, values: { Наименование: "Новое" } });
+  const del = validateChange(before, "delete", { table: "Схемы", rows: [2] });
+  assert.ok(upd.ok && del.ok);
+  await wb.remove("Схемы", [0]); // книгу правили: строки сдвинулись
+  const snap = await wb.read("Схемы");
+  await assert.rejects(applyChanges(wb, [(upd as any).change]), /изменилась/);
+  await assert.rejects(applyChanges(wb, [(del as any).change]), /изменилась/);
+  assert.deepEqual(await wb.read("Схемы"), snap, "ничего не изменено");
+});

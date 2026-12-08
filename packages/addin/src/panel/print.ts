@@ -124,6 +124,9 @@ export function protoBundleFor(
 /** Пакет для печати документа: протокол или акт плана 13, кабельный (КЖ, протокол изоляции) или пакет акта. */
 const actMaterialCount = (book: Book, act: string) => (book.tables["МатериалыАктов"] ?? []).filter((r) => cellText(r.v.act) === act).length;
 
+const actCableCount = (book: Book, act: string) => (book.tables["КабельныйЖурнал"] ?? []).filter((r) => cellText(r.v.act) === act.trim()).length;
+const isCableDoc = (doc: PrintKind) => isActDocKind(doc) && ACT_DOC_DEFS[doc].bundle === "cable";
+
 function printBundle(book: Book, where: { act?: string; kit?: string }, important: ImportantMap, doc: PrintKind | null, options?: PrintOptions) {
   if (isProtoKind(doc)) return protoBundleFor(book, doc, where, important);
   const act = where.act ?? "";
@@ -200,6 +203,8 @@ export function docState(
 ): { state: "ok" | "bad" | "absent"; issues: Issue[] } {
   if (!doc) return { state: "ok", issues: [] };
   if (doc === "rim" && !rimNeeded(options?.formSet, actMaterialCount(book, act))) return { state: "absent", issues: [] };
+  // 0.52.14: у акта нет кабелей — КЖ и протокол изоляции ему не нужны (раньше другие замечания делали их «не собирается»).
+  if (isCableDoc(doc) && !actCableCount(book, act)) return { state: "absent", issues: [] };
   const { bundle, issues } = printBundle(book, { act }, important, doc, options);
   if (bundle) return { state: "ok", issues: [] };
   const absent = doc !== "aosr" && issues.length > 0 && issues.every((i) => i.row === null && (i.table === "КабельныйЖурнал" || i.table === "Протоколы"));

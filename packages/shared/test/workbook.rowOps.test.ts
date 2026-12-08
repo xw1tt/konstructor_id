@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryWorkbook } from "@idk/shared/workbook/memory";
 import { tableRows } from "@idk/shared/workbook/store";
-import { addRows, duplicateRow, moveRow, deleteRows } from "@idk/shared/workbook/rowOps";
+import { addRows, duplicateRow, moveRow, deleteRows, deleteRowIfSame } from "@idk/shared/workbook/rowOps";
 
 const setup = () => {
   const wb = new MemoryWorkbook({ Материалы: ["A", "B", "C"].map((n) => ({ Наименование: n })) });
@@ -55,4 +55,21 @@ test("deleteRows удаляет выделенные, повторы игнор�
   const { t, names } = setup();
   assert.equal(await deleteRows(t, [2, 0, 2]), 2);
   assert.deepEqual(await names(), ["B"]);
+});
+
+test("0.52.14: moveRow — вторая запись не прошла, первая строка возвращена", async () => {
+  const { t, names } = setup();
+  let n = 0;
+  const flaky = { ...t, write: async (row: number, d: any) => (++n === 2 ? Promise.reject(new Error("Excel занят")) : t.write(row, d)) };
+  await assert.rejects(moveRow(flaky, 1, -1), /Excel занят/);
+  assert.deepEqual(await names(), ["A", "B", "C"]);
+});
+
+test("0.52.14: deleteRowIfSame — строка сдвинулась, ничего не удалено", async () => {
+  const { t, names } = setup();
+  assert.equal(await deleteRowIfSame(t, 1, (d) => d.values[0] === "C"), false);
+  assert.deepEqual(await names(), ["A", "B", "C"]);
+  assert.equal(await deleteRowIfSame(t, 2, (d) => d.values[0] === "C"), true);
+  assert.equal(await deleteRowIfSame(t, 7, () => true), false);
+  assert.deepEqual(await names(), ["A", "B"]);
 });

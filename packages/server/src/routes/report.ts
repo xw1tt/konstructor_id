@@ -108,6 +108,16 @@ export function reportRoutes(
     } catch {
       /* нет доступа */
     }
+    // 0.52.14: журнал запуска (вывод node.exe: падения до старта сервера) — текущий и предыдущий.
+    const startLogs: [string, string][] = [];
+    for (const f of ["server.log", "server.prev.log"]) {
+      try {
+        const p = join(deps.dataDir, f);
+        if (existsSync(p)) startLogs.push([`запуск/${f}`, readFileSync(p, "utf8").slice(-100_000)]);
+      } catch {
+        /* нет доступа */
+      }
+    }
     const name = `Отчёт ${stamp(now)}.zip`;
     const zip = writeZip([
       ["Отчёт.txt", text],
@@ -115,6 +125,7 @@ export function reportRoutes(
       ["сервер.json", JSON.stringify(server, null, 2)],
       ["ошибки.json", JSON.stringify(errors, null, 2)],
       ...(logTail ? [["server.log", logTail] as [string, string]] : []),
+      ...startLogs,
       ...(installReport ? [["установка.txt", installReport] as [string, string]] : []),
       ...(q.assistant?.length ? [["помощник.json", JSON.stringify(q.assistant, null, 2)] as [string, string]] : []),
     ]);

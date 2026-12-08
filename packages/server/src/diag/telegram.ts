@@ -1,33 +1,16 @@
-// 0.29.3: отчёт «Сообщить о проблеме» — сразу разработчику в Телеграм (бот). Токен и чат — в файле telegram.json
-// установщика (кладётся при сборке, в репозитории его нет) или в переменных IDK_TG_TOKEN / IDK_TG_CHAT.
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// 0.29.3: отчёт «Сообщить о проблеме» — разработчику в Телеграм (бот).
+// 0.52.14: только из переменных IDK_TG_TOKEN / IDK_TG_CHAT (сборка разработчика). В установщик токен не кладётся:
+// установщик публичный, токен из него доступен любому. telegram.json больше не читается.
 
 export interface TgConfig {
   token: string;
   chatId: string;
 }
 
-/** Настройка бота: переменные окружения, иначе telegram.json рядом с сервером или выше по папкам. */
+/** Настройка бота из переменных окружения; без них — отправки нет (отчёт сохраняется на компьютере). */
 export function telegramConfig(): TgConfig | null {
   const env = { token: process.env.IDK_TG_TOKEN ?? "", chatId: process.env.IDK_TG_CHAT ?? "" };
-  if (env.token && env.chatId) return env;
-  let dir = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 6; i++) {
-    const f = join(dir, "telegram.json");
-    if (existsSync(f)) {
-      try {
-        const o = JSON.parse(readFileSync(f, "utf8"));
-        if (o.token && o.chatId) return { token: String(o.token), chatId: String(o.chatId) };
-      } catch {
-        /* битый файл — без отправки */
-      }
-      return null;
-    }
-    dir = dirname(dir);
-  }
-  return null;
+  return env.token && env.chatId ? env : null;
 }
 
 const TG_TIMEOUT_MS = 30_000;

@@ -41,18 +41,33 @@ export interface PdfOptions {
   pageNumbers?: boolean;
 }
 
+/**
+ * 0.52.14: страница для печати без скриптов и без сети: в документ попадают данные книги и шаблоны пользователя,
+ * и они не должны ничего выполнять или загружать (картинки шаблонов — встроенные data:, их это не касается).
+ */
+async function isolatedPage(b: Browser) {
+  const ctx = await b.newContext({ javaScriptEnabled: false });
+  try {
+    await ctx.route("**/*", (route) => (route.request().url().startsWith("data:") ? route.continue() : route.abort()));
+    return await ctx.newPage();
+  } catch (e) {
+    await ctx.close();
+    throw e;
+  }
+}
+
 /** Печать HTML в PDF A4 (поля задаются в CSS @page). */
 export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<Buffer> {
   let page;
   try {
-    page = await (await getBrowser()).newPage();
+    page = await isolatedPage(await getBrowser());
   } catch (e) {
     if (e instanceof HttpError) throw e;
     // браузер закрыли между печатями — один перезапуск
     browser = null;
     current = null;
     try {
-      page = await (await getBrowser()).newPage();
+      page = await isolatedPage(await getBrowser());
     } catch (e2) {
       throw e2 instanceof HttpError ? e2 : new HttpError(503, NO_BROWSER);
     }
@@ -70,7 +85,7 @@ export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<Bu
         : "<span></span>",
     });
   } finally {
-    await page.close();
+    await page.context().close();
   }
 }
 

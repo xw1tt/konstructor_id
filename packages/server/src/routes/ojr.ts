@@ -4,11 +4,13 @@ import { OjrRequest } from "@idk/shared/ojrPrint";
 import { Router, Reply, HttpError } from "../http/router.ts";
 import { ojrHtml } from "../print/templates/ojr.ts";
 import { htmlToPdf } from "../print/browser.ts";
+import { sweepEvery } from "./sweep.ts";
 
 export const OJR_JSON_LIMIT = 10 * 1024 * 1024;
 
 export function ojrRoutes(r: Router, now: () => number = Date.now) {
   const jobs = new Map<string, { q: OjrRequest; at: number }>();
+  sweepEvery(jobs, 30 * 60_000, now);
   r.post("/api/ojr-jobs", async (c) => {
     const q = await c.body(OjrRequest, OJR_JSON_LIMIT);
     const id = randomUUID();

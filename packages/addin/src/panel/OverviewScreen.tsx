@@ -101,7 +101,12 @@ export function OverviewScreen({
           <button className="btn" onClick={() => onScreen("acts")}>
             Проверить акты
           </button>
-          <button className="btn btn-primary" onClick={() => onScreen("delivery")}>
+          <button
+            className="btn btn-primary"
+            disabled={!s.acts.total}
+            title={s.acts.total ? undefined : "Актов пока нет — собирать нечего"}
+            onClick={() => onScreen("delivery")}
+          >
             Собрать комплект
           </button>
         </div>
@@ -159,7 +164,7 @@ export function OverviewScreen({
               ))}
             </div>
           ) : (
-            <p className="muted">Актов пока нет — первый акт: «+ Следующий акт» на экране «Акты» или мастер первого акта на экране «Книга».</p>
+            <p className="muted">Актов пока нет — первый акт: «+ Первый акт» на экране «Акты» или мастер первого акта на экране «Книга».</p>
           )}
           <p className="ov-legend">
             {tip ? (
@@ -185,11 +190,14 @@ export function OverviewScreen({
             </h3>
             <span className="muted">щелчок по строке — к месту исправления</span>
           </header>
-          {!s.attentionTotal && (
-            <p className="ov-clean">
-              <IssueIcon level="ok" /> Замечаний нет: все акты собираются, проверка перед сдачей чистая.
-            </p>
-          )}
+          {!s.attentionTotal &&
+            (s.acts.total ? (
+              <p className="ov-clean">
+                <IssueIcon level="ok" /> Замечаний нет: все акты собираются, проверка перед сдачей чистая.
+              </p>
+            ) : (
+              <p className="muted">Актов пока нет — проверять нечего.</p>
+            ))}
           {nCritical > 0 && (
             <>
               <div className="ov-group">
@@ -311,7 +319,7 @@ function ScanFolderBlock({ port, state }: { port: BookPort; state: BookState }) 
     const t = await port.read("Объект");
     const label = "Папка сканов";
     const i = t ? t.rows.findIndex((r) => cellText(r[t.headers.indexOf("Поле")] ?? null) === label) : -1;
-    if (!t || i < 0) return setError("В книге нет строки «Папка сканов» на листе «Объект» — нажмите «Обновить разметку» в панели Excel");
+    if (!t || i < 0) return setError("В книге нет строки «Папка сканов» на листе «Объект» — закройте книгу и откройте снова — разметка обновится сама");
     await port.write("Объект", i, { [column("Объект", "value").header]: value.trim() });
     state.refresh();
   };
@@ -325,7 +333,7 @@ function ScanFolderBlock({ port, state }: { port: BookPort; state: BookState }) 
         <input
           className="mono"
           value={value}
-          placeholder="D:\\Объект\\Сканы"
+          placeholder="D:\Объект\Сканы"
           onChange={(e) => setValue(e.target.value)}
           onBlur={() => void save()}
           onKeyDown={(e) => e.key === "Enter" && void save()}

@@ -13,7 +13,7 @@ test("backup: одна копия в день, хранится 30", () => {
   db.close();
   mkdirSync(join(d, "files", "ab"), { recursive: true });
   writeFileSync(join(d, "files", "ab", "x.pdf"), "pdf");
-  const start = Date.UTC(2026, 0, 1);
+  const start = new Date(2026, 0, 1, 12).getTime();
   for (let i = 0; i < 32; i++) assert.ok(runDailyBackup(d, new Date(start + i * 86400000)));
   assert.equal(runDailyBackup(d, new Date(start + 31 * 86400000)), null);
   const dirs = readdirSync(join(d, "backups")).sort();
@@ -23,4 +23,19 @@ test("backup: одна копия в день, хранится 30", () => {
   assert.ok(existsSync(join(last, "files", "ab", "x.pdf")));
   const copy = openDb(join(last, "db.sqlite"));
   assert.equal((copy.prepare("SELECT COUNT(*) n FROM materials").get() as any).n, 1);
+});
+
+test("0.52.14: в копии — настройки, шаблоны и библиотека; дата по местному времени; без временных папок", () => {
+  const d = tmpDir();
+  writeFileSync(join(d, "settings.json"), "{}");
+  writeFileSync(join(d, "catalog.json"), "[]");
+  mkdirSync(join(d, "templates", "t1"), { recursive: true });
+  writeFileSync(join(d, "templates", "t1", "form.html"), "<p>");
+  mkdirSync(join(d, "library"), { recursive: true });
+  writeFileSync(join(d, "library", "a.pdf"), "pdf");
+  const at = new Date(2026, 4, 9, 1, 30);
+  const out = runDailyBackup(d, at)!;
+  assert.ok(out.endsWith("2026-05-09"));
+  for (const f of ["settings.json", "catalog.json", join("templates", "t1", "form.html"), join("library", "a.pdf")]) assert.ok(existsSync(join(out, f)), f);
+  assert.deepEqual(readdirSync(join(d, "backups")), ["2026-05-09"]);
 });

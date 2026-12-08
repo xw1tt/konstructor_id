@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
-import { runDailyBackup } from "./backup.ts";
+import { scheduleDailyBackup } from "./backup.ts";
 import { ensureCerts } from "./tls/ensureCerts.ts";
 import { createApp, defaultOrigins } from "./app.ts";
 import { installShutdown } from "./shutdown.ts";
@@ -30,12 +30,7 @@ if (process.argv.includes("--setup")) {
   process.exit(0);
 }
 
-try {
-  const backup = runDailyBackup(cfg.dataDir);
-  if (backup) console.log(`Резервная копия: ${backup}`);
-} catch (e) {
-  console.error("Не удалось сделать резервную копию:", (e as Error).message);
-}
+scheduleDailyBackup(cfg.dataDir);
 setLogFile(join(cfg.dataDir, "logs", "server.log"));
 const db = openDb(join(cfg.dataDir, "db.sqlite"));
 const tls = ensureCerts(cfg.dataDir);

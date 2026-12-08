@@ -4,7 +4,7 @@ import { useContext, useEffect, useState } from "react";
 import { TABLES, column, type TableName } from "@idk/shared/workbook/schema";
 import type { TableData } from "@idk/shared/workbook/store";
 import { tableRows } from "@idk/shared/workbook/store";
-import { deleteRows } from "@idk/shared/workbook/rowOps";
+import { deleteRowIfSame } from "@idk/shared/workbook/rowOps";
 import { renameKey } from "@idk/shared/workbook/refs";
 import { cellText } from "@idk/shared/workbook/values";
 import type { BookPort } from "../book/bookPort.ts";
@@ -109,8 +109,14 @@ export function ActEditor({
     if (!actRow) return;
     setAskDelete(false);
     try {
-      await deleteRows(tableRows(port, "Акты"), [actRow.row]);
+      // 0.52.14: перед удалением строка перечитывается — книга могла измениться, и по старому номеру удалился бы другой акт.
+      const at = TABLES["Акты"].columns.indexOf(column("Акты", "baseNumber"));
+      const ok = await deleteRowIfSame(tableRows(port, "Акты"), actRow.row, (d) => cellText(d.values[at] ?? null) === act);
       state.refresh();
+      if (!ok) {
+        setError(`Книга изменилась: акт «${act}» сдвинулся или переименован — ничего не удалено. Откройте акт заново и повторите.`);
+        return;
+      }
       onClose();
     } catch (e) {
       setError((e as Error).message);

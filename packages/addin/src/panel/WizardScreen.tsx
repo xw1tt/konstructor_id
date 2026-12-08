@@ -323,15 +323,23 @@ export function WizardScreen({ port, state, onClose }: { port: BookPort; state: 
                 />
               </F>
               <F label="Организация" err={e(`reps.${i}.org`)}>
-                <input
-                  list="wiz-org-names"
+                {/* 0.52.14: выбор из участников выше (раньше — поле со списком, которого не было: опечатка = ошибка «Выберите…»). */}
+                <select
                   value={rp.org}
                   onChange={(x) =>
                     set((w) => {
                       w.reps[i].org = x.target.value;
                     })
                   }
-                />
+                >
+                  <option value="">— выберите —</option>
+                  {[...new Set(ORG_ROLES.map((r) => d.orgs[r.key].shortName.trim()).filter(Boolean))].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                  {rp.org.trim() && !ORG_ROLES.some((r) => d.orgs[r.key].shortName.trim() === rp.org.trim()) && <option value={rp.org}>{rp.org}</option>}
+                </select>
               </F>
               <F label="Документ о полномочиях" err={e(`reps.${i}.authorityDoc`)}>
                 <input

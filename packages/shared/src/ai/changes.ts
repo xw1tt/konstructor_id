@@ -7,8 +7,17 @@ import type { TableStore } from "../workbook/store.ts";
 
 export type BookChange =
   | { kind: "add"; table: TableName; rows: Record<string, CellValue>[] }
-  | { kind: "update"; table: TableName; row: number; values: Record<string, CellValue> }
-  | { kind: "delete"; table: TableName; rows: number[] };
+  /** key/keys (0.52.14) — отпечаток строки, когда правка предложена: перед применением строка сверяется. */
+  | { kind: "update"; table: TableName; row: number; values: Record<string, CellValue>; key?: string }
+  | { kind: "delete"; table: TableName; rows: number[]; keys?: string[] };
+
+/** Столбцы для сверки строки: введённые пользователем (без формул и служебных — они пересчитываются сами). */
+const keyColumns = (t: TableName) => TABLES[t].columns.filter((c) => c.type !== "formula" && !c.service);
+/** Отпечаток строки книги, когда правка предложена: значения введённых столбцов. */
+export function rowKey(book: Book, t: TableName, row: number): string {
+  const r = (book.tables[t] ?? []).find((x) => x.row === row);
+  return r ? JSON.stringify(keyColumns(t).map((c) => cellText(r.v[c.key] ?? null))) : "";
+}
 
 export const isTable = (t: unknown): t is TableName => typeof t === "string" && (TABLE_NAMES as string[]).includes(t);
 
@@ -78,7 +87,7 @@ export function validateChange(
 ): { ok: true; change: BookChange } | { ok: false; error: string } {
   const t = args.table;
   if (!isTable(t)) return { ok: false, error: `Нет таблицы «${String(t)}». Таблицы: ${TABLE_NAMES.join(", ")}` };
-  if (book.missing.includes(t)) return { ok: false, error: `В книге нет таблицы «${t}» — нужно «Обновить разметку»` };
+  if (book.missing.includes(t)) return { ok: false, error: `В книге нет таблицы «${t}» — закройте книгу и откройте снова: разметка обновится сама` };
   if (kind === "add") {
     const rows = Array.isArray(args.rows) ? args.rows : [];
     if (!rows.length) return { ok: false, error: "rows — непустой список строк" };
@@ -96,12 +105,13 @@ export function validateChange(
     if (row === null || !rowExists(book, t, row)) return { ok: false, error: `В таблице «${t}» нет строки ${String(args.row)} (номера — как в read_rows)` };
     const c = cells(t, args.values);
     if (!c.ok) return c;
-    return { ok: true, change: { kind, table: t, row, values: c.values } };
+    return { ok: true, change: { kind, table: t, row, values: c.values, key: rowKey(book, t, row) } };
   }
   const list = Array.isArray(args.rows) ? args.rows.map(rowNumber) : [];
   if (!list.length || list.some((r) => r === null || !rowExists(book, t, r)))
     return { ok: false, error: `rows — номера существующих строк таблицы «${t}» (как в read_rows)` };
-  return { ok: true, change: { kind: "delete", table: t, rows: [...new Set(list as number[])].sort((a, b) => a - b) } };
+  const rows = [...new Set(list as number[])].sort((a, b) => a - b);
+  return { ok: true, change: { kind: "delete", table: t, rows, keys: rows.map((r) => rowKey(book, t, r)) } };
 }
 
 const keyText = (book: Book, t: TableName, row: number) => {
@@ -150,8 +160,21 @@ function matchOf(table: TableName, r: Record<string, CellValue>): Record<string,
   return Object.fromEntries(keys.map((k) => column(table, k).header).map((h) => [h, r[h] ?? null]));
 }
 
+const keyAt = (t: { headers: string[]; rows: CellValue[][] }, table: TableName, row: number) =>
+  JSON.stringify(keyColumns(table).map((c) => cellText(t.rows[row]?.[t.headers.indexOf(c.header)] ?? null)));
+const MOVED = (t: TableName, row: number) =>
+  `Строка ${row + 1} таблицы «${t}» изменилась после предложения помощника (книгу правили) — ничего не применено; попросите помощника заново`;
+
 /** Применяет правки: изменения ячеек → удаления (с конца) → добавления в конец таблицы. Возвращает отмену. */
 export async function applyChanges(store: TableStore, changes: BookChange[]): Promise<Undo> {
+  // 0.52.14: сначала сверка — строки те же, что видел помощник (иначе правка легла бы на сдвинувшуюся чужую строку).
+  for (const c of changes) {
+    if (c.kind === "add" || (c.kind === "update" ? c.key === undefined : c.keys === undefined)) continue;
+    const t = await store.read(c.table);
+    if (!t) continue;
+    const pairs: [number, string][] = c.kind === "update" ? [[c.row, c.key!]] : c.rows.map((r, i) => [r, c.keys![i]!]);
+    for (const [r, k] of pairs) if (t.rows[r] && keyAt(t, c.table, r) !== k) throw new Error(MOVED(c.table, r));
+  }
   const ops: UndoOp[] = [];
   for (const c of changes.filter((x): x is Extract<BookChange, { kind: "update" }> => x.kind === "update")) {
     const t = await store.read(c.table);

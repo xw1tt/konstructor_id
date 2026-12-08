@@ -10,7 +10,7 @@ import type { Catalog } from "../catalog/model.ts";
 import { completeness, actWorks } from "../catalog/need.ts";
 import { docLabel, type UserTemplate } from "../forms/template.ts";
 import { FORM_SET_LABELS } from "../templates.ts";
-import { describeChange, isTable, showValue, toCell, validateChange, type BookChange } from "./changes.ts";
+import { describeChange, isTable, rowKey, showValue, toCell, validateChange, type BookChange } from "./changes.ts";
 import { ojrRows } from "../ojr.ts";
 import type { CellValue } from "../workbook/values.ts";
 import { checkActs } from "../check/predelivery.ts";
@@ -250,7 +250,7 @@ function checkOjr(ctx: ToolContext, a: Record<string, unknown>) {
   if (section !== 3 && section !== 5) return err("section — 3 или 5");
   const exp = ojrRows(ctx.book);
   const t: TableName = section === 3 ? "ОЖР3" : "ОЖР5";
-  if (ctx.book.missing.includes(t)) return err(`В книге нет таблицы «${t}» — нужно «Обновить разметку»`);
+  if (ctx.book.missing.includes(t)) return err(`В книге нет таблицы «${t}» — пусть пользователь закроет книгу и откроет снова (разметка обновится сама)`);
   const have = ctx.book.tables[t] ?? [];
   const norm = (v: CellValue) => cellText(v).replace(/\s+/g, " ").trim();
   const out: Record<string, unknown> = {
@@ -334,7 +334,7 @@ function proposeReplace(ctx: ToolContext, a: Record<string, unknown>) {
         cellsN++;
         if (lines.length < 60) lines.push(`«${TABLES[t].sheet}» (${t}), строка ${r.row + 1}, ${c.header}: «${old}» → «${next}»`);
       }
-      if (Object.keys(values).length) changes.push({ kind: "update", table: t, row: r.row, values });
+      if (Object.keys(values).length) changes.push({ kind: "update", table: t, row: r.row, values, key: rowKey(ctx.book, t, r.row) });
     }
   }
   if (!changes.length) return err(`Текст «${find}» не найден${a.table ? ` в «${String(a.table)}»` : ""} — проверь написание через search_book`);

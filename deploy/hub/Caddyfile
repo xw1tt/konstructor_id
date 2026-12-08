@@ -1,9 +1,10 @@
-# Наружу — только обмен сканами (/api/hub/*); остальное — 404. HTTPS-сертификат Caddy получает сам.
+# Наружу — только обмен сканами (/api/hub/ping, have, file/*); остальное, в том числе настройка сверки, — 404. HTTPS-сертификат Caddy получает сам.
 {$HUB_HOST} {
 	request_body {
 		max_size 300MB
 	}
-	handle /api/hub/* {
+	@hub path /api/hub/ping /api/hub/have /api/hub/file/*
+	handle @hub {
 		reverse_proxy https://127.0.0.1:3443 {
 			transport http {
 				tls_insecure_skip_verify

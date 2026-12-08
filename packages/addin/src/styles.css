@@ -2990,7 +2990,8 @@ a.btn {
 .ac-excel {
   margin-left: auto;
 }
-@media (max-width: 1300px) {
+/* 0.52.14: карточка акта — под списком уже с 1440 px (на 1340 список с документами уезжал под карточку). */
+@media (max-width: 1440px) {
   .win-body .acts-layout {
     grid-template-columns: 1fr;
   }
@@ -5251,4 +5252,31 @@ a.btn {
   color: #8a2a1e;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
   font-size: 14px;
+}
+
+/* 0.52.14: узкое окно — вкладки книги мельче (на 1024 px «Кабельный журнал» и дальше уходили за край), значок статуса акта
+   под квадратами документов (на 800 px налезал на них). */
+@media (max-width: 1280px) {
+  .bk-tabs {
+    gap: 4px 22px;
+    flex-wrap: wrap;
+  }
+  .bk-tabs button {
+    font-size: 19px;
+  }
+}
+@media (max-width: 1000px) {
+  .bk-tabs {
+    gap: 4px 16px;
+  }
+  .bk-tabs button {
+    font-size: 16px;
+  }
+  .acts-docs {
+    white-space: normal;
+  }
+  .acts-docs .acts-badge {
+    display: inline-block;
+    margin: 6px 0 0;
+  }
 }

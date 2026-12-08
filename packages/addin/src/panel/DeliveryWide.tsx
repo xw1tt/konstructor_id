@@ -326,8 +326,14 @@ export function DeliveryWide({ port, state, kits, kit, setKit }: { port: BookPor
                   </button>
                   <button
                     className="btn btn-primary"
-                    disabled={k.busy !== null || composeDirty}
-                    title={composeDirty ? "Состав комплекта изменён — сначала «Сохранить состав»" : undefined}
+                    disabled={k.busy !== null || composeDirty || !cur.acts}
+                    title={
+                      composeDirty
+                        ? "Состав комплекта изменён — сначала «Сохранить состав»"
+                        : !cur.acts
+                          ? "В комплекте нет актов — сначала «Состав комплекта…»"
+                          : undefined
+                    }
                     onClick={() => void k.build()}
                   >
                     {k.busy === "build" ? "Собираю…" : "Сдать: собрать комплект"}

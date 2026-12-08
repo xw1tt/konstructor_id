@@ -99,12 +99,8 @@ jobs:
           osslsigncode sign -pkcs12 sign.pfx -pass "$SIGN_PFX_PASSWORD" -n "Конструктор ИД" -t http://timestamp.digicert.com -in "$f" -out signed.exe
           mv signed.exe "$f"
           rm -f sign.pfx
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KonstruktorID-Setup-${{ env.VERSION }}
-          path: dist/KonstruktorID-Setup-*.exe
-          retention-days: 30
-      # Готовый установщик — в Телеграм тем же ботом, что и отчёты о проблемах (бот отправляет файлы до 50 МБ).
+      # 0.52.14: установщик не выкладывается артефактом сборки (репозиторий публичный) — только Телеграм и черновик релиза.
+      # Готовый установщик — в Телеграм ботом из секретов (бот отправляет файлы до 50 МБ).
       - name: Отправка установщика в Телеграм
         if: env.IDK_TG_TOKEN != '' && env.IDK_TG_CHAT != '' && github.event_name == 'push'
         continue-on-error: true

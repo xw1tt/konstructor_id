@@ -1,7 +1,8 @@
 // «Сообщить о проблеме»: архив с описанием, сведениями панели и сервера, ошибками; копия в папке отчётов; без ключей нейросетей.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { startTestServer } from "./helpers/server.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 import { openZip } from "@idk/server/zip/zip";
@@ -46,6 +47,12 @@ test("отчёт: архив (описание, панель, сервер, ош
   // Без разговора — без файла помощника.
   const r2 = await s.req("POST", "/api/report", { description: "" });
   assert.ok(!openZip(new Uint8Array(readFileSync(r2.json.path))).has("помощник.json"));
+  // 0.52.14: журнал запуска (текущий и предыдущий) — в архиве.
+  writeFileSync(join(s.dataDir, "server.log"), "старт");
+  writeFileSync(join(s.dataDir, "server.prev.log"), "Error: Cannot find module");
+  const z3 = openZip(new Uint8Array(readFileSync((await s.req("POST", "/api/report", { description: "" })).json.path)));
+  assert.equal(z3.get("запуск/server.prev.log")!().toString("utf8"), "Error: Cannot find module");
+  assert.ok(z3.has("запуск/server.log"));
 });
 
 test("0.29.2: установленная версия для «Настроек»", async () => {

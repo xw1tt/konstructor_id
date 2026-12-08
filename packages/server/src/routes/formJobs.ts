@@ -9,6 +9,7 @@ import { Router, Reply, HttpError } from "../http/router.ts";
 import type { TemplateStore } from "../forms/store.ts";
 import { renderForm, type OfficeRunner } from "../forms/convert.ts";
 import { formData } from "../forms/fields.ts";
+import { sweepEvery } from "./sweep.ts";
 
 export const FORM_TTL_MS = 30 * 60_000;
 const MAX_JOBS = 20;
@@ -27,6 +28,7 @@ const disposition = (name: string, kind: string) =>
 
 export function formJobRoutes(r: Router, store: TemplateStore, runner: OfficeRunner, now: () => number = Date.now) {
   const jobs = new Map<string, { pdf: Buffer; source: Buffer; name: string; type: "docx" | "xlsx"; at: number }>();
+  sweepEvery(jobs, FORM_TTL_MS, now);
   const get = (id: string) => {
     const j = jobs.get(id);
     if (!j || now() - j.at > FORM_TTL_MS) {

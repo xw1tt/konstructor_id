@@ -93,8 +93,9 @@ export function WindowNav({
       </div>
       <div className="wn-book">
         <span className="wn-cap">Книга объекта</span>
-        {books.length > 1 && onBook ? (
+        {(books.length > 1 || (books.length > 0 && !link?.active)) && onBook ? (
           <select aria-label="Книга объекта" value={link?.active ?? ""} onChange={(e) => onBook(e.target.value)}>
+            {!link?.active && <option value="">— выберите книгу —</option>}
             {books.map((b) => (
               <option key={b.panel} value={b.panel}>
                 {b.name}

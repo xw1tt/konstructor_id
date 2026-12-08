@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const nodeExe = process.argv[2];
-const version = process.argv[3] ?? "0.52.13";
+const version = process.argv[3] ?? "0.52.14";
 if (!nodeExe || !existsSync(nodeExe)) {
   console.error("Укажите путь к node.exe для Windows (Node.js 22.13 или новее).");
   process.exit(1);
@@ -97,11 +97,8 @@ execFileSync("go", ["build", "-trimpath", "-ldflags", `-H windowsgui -s -w`, "-o
   stdio: "inherit",
   env: { ...process.env, GOOS: "windows", GOARCH: "amd64", CGO_ENABLED: "0", GOFLAGS: "-mod=vendor", GOPROXY: "off" },
 });
-// Бот Телеграма для «Сообщить о проблеме» (0.29.3): токен и чат — из переменных при сборке, в репозитории их нет.
-if (process.env.IDK_TG_TOKEN && process.env.IDK_TG_CHAT) {
-  writeFileSync(join(payload, "telegram.json"), JSON.stringify({ token: process.env.IDK_TG_TOKEN, chatId: process.env.IDK_TG_CHAT }));
-  console.log("Отчёты о проблемах: отправка в Телеграм включена");
-} else console.log("Отчёты о проблемах: бот Телеграма не задан (IDK_TG_TOKEN, IDK_TG_CHAT) — отправки не будет");
+// 0.52.14: токен бота в установщик не кладётся — установщик публичный, токен из него доступен любому.
+// Отчёт «Сообщить о проблеме» сохраняется на компьютере, пользователь пересылает файл сам.
 
 // 4. Архив и установщик.
 const zip = join(root, "installer", "payload.zip");

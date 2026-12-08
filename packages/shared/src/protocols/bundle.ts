@@ -51,7 +51,7 @@ export function buildProtoBundle(book: Book, number: string, important: Importan
   const c = createChecker(book, important);
   const NUM = column("Протоколы", "number").header;
   if (!book.tables["Протоколы"]) {
-    c.push("Протоколы", null, NUM, "В книге нет таблицы «Протоколы» — нажмите «Обновить разметку»");
+    c.push("Протоколы", null, NUM, "В книге нет таблицы «Протоколы» — закройте книгу и откройте снова — разметка обновится сама");
     return { bundle: null, issues: c.issues };
   }
   const head = headerByNumber(book, number);
@@ -136,10 +136,10 @@ function protoRows(c: ReturnType<typeof createChecker>, book: Book, def: ProtoDe
 /** Электролаборатория и средства измерений (как у протокола изоляции). */
 function labPart(c: ReturnType<typeof createChecker>) {
   const labRow = c.rows("Электролаборатория")[0];
-  if (!labRow) c.push("Электролаборатория", null, column("Электролаборатория", "nameAddress").header, "Заполните таблицу «Электролаборатория»");
+  if (!labRow) c.push("Электролаборатория", null, column("Электролаборатория", "nameAddress").header, "Заполните электролабораторию (лист «Изоляция»)");
   else c.checkRow("Электролаборатория", labRow);
   const si = c.rows("СредстваИзмерений");
-  if (!si.length) c.push("СредстваИзмерений", null, column("СредстваИзмерений", "name").header, "Заполните таблицу «СредстваИзмерений»");
+  if (!si.length) c.push("СредстваИзмерений", null, column("СредстваИзмерений", "name").header, "Заполните средства измерений (лист «Изоляция»)");
   return {
     lab: labRow
       ? { nameAddress: txt(labRow.v.nameAddress), certificate: txt(labRow.v.certificate), head: txt(labRow.v.head), tester: txt(labRow.v.tester) }

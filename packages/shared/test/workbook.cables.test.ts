@@ -60,7 +60,7 @@ test("нет кабелей акта / нет строки документов 
   });
   const r = buildCableBundle(noDoc, AOV1, defaultImportant(), "kj");
   assert.equal(r.bundle, null);
-  assert.ok(msgs(r).includes(`Нет строки акта «${AOV1}» в таблице «ДокументыКабелей»`));
+  assert.ok(msgs(r).includes(`Нет строки акта «${AOV1}» в документах кабелей (лист «Изоляция»)`));
 });
 
 test("протокол: марки нет в «ИзмеренияМарок»", async () => {
@@ -78,8 +78,8 @@ test("протокол без лаборатории и приборов (тол
     r["СредстваИзмерений"] = ex["СредстваИзмерений"];
   });
   const m = msgs(buildCableBundle(b, AOV1, defaultImportant(), "ip"));
-  assert.ok(m.includes("Заполните таблицу «Электролаборатория»"));
-  assert.ok(m.includes("Заполните таблицу «СредстваИзмерений»"));
+  assert.ok(m.includes("Заполните электролабораторию (лист «Изоляция»)"));
+  assert.ok(m.includes("Заполните средства измерений (лист «Изоляция»)"));
 });
 
 test("журнал не требует марок, лаборатории и приборов", async () => {

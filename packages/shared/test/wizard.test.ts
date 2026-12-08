@@ -69,3 +69,17 @@ test("что уже есть в книге — не дублируется; бе
   assert.equal(r["Акты"]![0]["Выполнивший работы"], "ООО Генподряд");
   assert.equal(r["Объект"]!.find((x) => x["Поле"] === "Лицо, выполнившее работы (по умолчанию)")!["Значение"], "ООО Генподряд");
 });
+
+test("0.52.14: ИНН и ОГРН — по формату и контрольной цифре", async () => {
+  const { validInn, validOgrn } = await import("@idk/shared/wizard");
+  assert.ok(validInn("7707083893") && validInn("500100732259") && validInn("7707 083893"));
+  assert.ok(!validInn("7707083894") && !validInn("12345") && !validInn("500100732258"));
+  assert.ok(validOgrn("1027700132195") && validOgrn("304500116000157"));
+  assert.ok(!validOgrn("1027700132196") && !validOgrn("102770013219"));
+  const d = filled();
+  d.orgs.developer.inn = "7707083894";
+  d.orgs.builder.ogrn = "1027700132196";
+  const e = stepErrors(1, d);
+  assert.match(e["orgs.developer.inn"] ?? "", /контрольная/);
+  assert.match(e["orgs.builder.ogrn"] ?? "", /контрольная/);
+});

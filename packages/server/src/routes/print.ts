@@ -19,6 +19,7 @@ import { renderActXlsx } from "../print/xlsx/index.ts";
 import { protoXlsx } from "../print/xlsx/proto.ts";
 import { PDFDocument } from "pdf-lib";
 import { applyDocStyle, cleanStyle, styleKeyFor, type DocStyle } from "@idk/shared/docStyle";
+import { sweepEvery } from "./sweep.ts";
 
 /** Тело запроса печати: пакет акта и код шаблона (форма заказчика); без кода — СБД. */
 export const PrintRequest = ActBundle.extend({ template: z.string().default(DEFAULT_TEMPLATE), options: PrintOptions.default({}) });
@@ -39,6 +40,7 @@ export const MAX_JOBS = 50;
 
 export function createPrintJobs(now: () => number = Date.now) {
   const jobs = new Map<string, { job: PrintJob; at: number }>();
+  sweepEvery(jobs, JOB_TTL_MS, now);
   return {
     add(job: PrintJob): string {
       const id = randomUUID();
@@ -187,6 +189,7 @@ export async function batchPdf(q: z.infer<typeof PrintBatch>): Promise<Buffer> {
 
 export function printRoutes(r: Router, jobs = createPrintJobs()) {
   const batches = new Map<string, { q: z.infer<typeof PrintBatch>; at: number }>();
+  sweepEvery(batches, JOB_TTL_MS);
   r.post("/api/print-batch", async (c) => {
     const q = await c.body(PrintBatch, BATCH_JSON_LIMIT);
     const id = randomUUID();

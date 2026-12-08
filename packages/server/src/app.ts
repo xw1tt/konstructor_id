@@ -53,7 +53,7 @@ export interface AppOptions {
   aiRetry?: RetryDeps;
   /** Для тестов: подмена распознавания текста сканов (по умолчанию — Windows OCR через PowerShell). */
   ocrRunner?: OcrRunner;
-  /** Для тестов: бот Телеграма для отчётов (null — не отправлять; по умолчанию — telegram.json установщика). */
+  /** Для тестов: бот Телеграма для отчётов (null — не отправлять; по умолчанию — переменные IDK_TG_TOKEN/IDK_TG_CHAT). */
   telegram?: import("./diag/telegram.ts").TgConfig | null;
   /** 0.36: запуск окна программы (по умолчанию — KonstruktorID.exe рядом с папкой node установленной программы). */
   openWindow?: ((screen: string | undefined) => Promise<void>) | null;

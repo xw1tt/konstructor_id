@@ -58,7 +58,9 @@ export function hubRoutes(r: Router, db: Db, dataDir: string, client: HubClient,
     return new Reply(201, { ok: true });
   });
 
-  // --- компьютер пользователя
+  // --- компьютер пользователя. 0.52.14: на сервере сканов (задан ключ) этих путей нет — иначе любой из интернета
+  // мог бы перенастроить сверку на свой адрес и забрать все сканы.
+  if (hubToken) return;
   r.get("/api/hub/config", () => client.config());
   r.put("/api/hub/config", async (c) => {
     const q = await c.body(z.object({ url: z.string(), token: z.string().optional() }));

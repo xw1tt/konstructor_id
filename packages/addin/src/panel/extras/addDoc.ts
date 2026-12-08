@@ -31,7 +31,7 @@ export async function addQualityDoc(port: BookPort, d: NewDoc): Promise<string> 
   if (!d.number.trim()) throw new Error("Укажите номер документа");
   if (await port.isFiltered("ДокументыКачества")) await port.clearFilters("ДокументыКачества");
   const t = await port.read("ДокументыКачества");
-  if (!t) throw new Error("Таблица «Материалы» не найдена — нажмите «Обновить разметку»");
+  if (!t) throw new Error("Таблица «Материалы» не найдена — закройте книгу и откройте снова — разметка обновится сама");
   const h = (n: string) => t.headers.indexOf(n);
   const link = d.scan ? { Скан: scanLink(location.origin, d.scan) } : null;
   // «б/н» — один и тот же документ только при том же скане (иначе это разные паспорта без номера).

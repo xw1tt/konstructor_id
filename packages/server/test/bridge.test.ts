@@ -92,7 +92,14 @@ test("события активной книги — окну; закрытая 
   assert.equal(r.status, 502);
   assert.match(r.json.error, /Книга закрыта/);
   const after = await win.until((x) => x.type === "status" && x.status.books.length === 1);
-  assert.equal(after.status.active, "b");
+  // 0.52.14: выбранная книга закрыта — окно не переключается молча на другую, а просит выбрать.
+  assert.equal(after.status.active, null);
+  assert.equal((await s.req("POST", "/api/book/call", { method: "getSelection", args: [] })).status, 409);
+  // Та же книга открыта заново (новая панель) — подхватывается по имени.
+  const a2 = await stream(s, "/api/book/link?panel=a2&book=A");
+  await a2.next();
+  assert.equal((await win.until((x) => x.type === "status" && x.status.books.length === 2)).status.active, "a2");
+  a2.close();
   b.close();
   win.close();
 });

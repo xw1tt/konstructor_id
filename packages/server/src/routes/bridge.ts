@@ -40,13 +40,26 @@ export class Bridge {
   readonly panels = new Map<string, PanelLink>();
   readonly windows = new Set<ServerResponse>();
   private chosen: string | null = null;
+  private chosenName = "";
   private readonly waiting = new Map<string, { resolve: (r: BridgeResult) => void; panel: string; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private readonly timeoutMs = 60_000) {}
 
-  /** Книга, с которой работает окно: выбранная (кнопкой «Открыть в окне» или в окне), иначе последняя подключённая. */
+  /**
+   * Книга, с которой работает окно: выбранная (кнопкой «Открыть в окне» или в окне), иначе последняя подключённая.
+   * 0.52.14: выбранная книга закрыта — окно не переключается молча на другую (правки ушли бы не в ту книгу): та же
+   * книга, открытая заново (панель перезагружена), подхватывается по имени, иначе — null, и окно просит выбрать книгу.
+   */
   active(): PanelLink | null {
     if (this.chosen && this.panels.has(this.chosen)) return this.panels.get(this.chosen)!;
+    if (this.chosen) {
+      const same = [...this.panels.values()].filter((p) => p.name === this.chosenName);
+      if (same.length === 1) {
+        this.chosen = same[0]!.id;
+        return same[0]!;
+      }
+      return null;
+    }
     let last: PanelLink | null = null;
     for (const p of this.panels.values()) if (!last || p.at >= last.at) last = p;
     return last;
@@ -57,6 +70,7 @@ export class Bridge {
   choose(panel: string) {
     if (!this.panels.has(panel)) throw new HttpError(404, "Эта книга уже закрыта в Excel");
     this.chosen = panel;
+    this.chosenName = this.panels.get(panel)!.name;
     this.notify();
   }
 
@@ -83,6 +97,7 @@ export class Bridge {
 
   call(method: BridgeCall["method"], args: unknown[]): Promise<BridgeResult> {
     const p = this.active();
+    if (!p && this.panels.size) throw new HttpError(409, "Книга, с которой работало окно, закрыта — выберите книгу объекта слева вверху");
     if (!p) throw new HttpError(409, "Книга не открыта: откройте книгу объекта в Excel и панель «Конструктор ИД» в ней");
     const id = randomUUID();
     return new Promise((resolve) => {

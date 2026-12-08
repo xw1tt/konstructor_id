@@ -32,7 +32,7 @@ test("скан с компьютера А попадает на сервер и 
     body: Buffer.from(pdf),
   });
   assert.equal(up.status, 201);
-  await wait(async () => (await hub.req("GET", "/api/hub/status")).status === 200 && (await a.req("GET", "/api/hub/status")).json.pushed === 1);
+  await wait(async () => (await a.req("GET", "/api/hub/status")).json.pushed === 1);
 
   // Компьютер Б: такого файла нет — ссылка из книги скачивает его с сервера.
   const got = await b.raw("GET", `/api/files/1?sha=${sha}`);
@@ -58,6 +58,15 @@ test("сервер сканов: без ключа — отказ; без IDK_HU
   assert.equal((await hub.raw("GET", "/api/hub/ping")).status, 401);
   assert.equal((await hub.raw("GET", "/api/hub/ping", { headers: { authorization: "Bearer wrong" } })).status, 401);
   assert.equal((await hub.raw("GET", "/api/hub/ping", { headers: { authorization: "Bearer k" } })).status, 200);
+  // 0.52.14: на сервере сканов настройки и сверки нет — нельзя перенастроить его на чужой адрес без ключа.
+  for (const [m, p] of [
+    ["GET", "/api/hub/config"],
+    ["PUT", "/api/hub/config"],
+    ["POST", "/api/hub/sync"],
+    ["POST", "/api/hub/test"],
+    ["GET", "/api/hub/status"],
+  ] as const)
+    assert.equal((await hub.raw(m, p)).status, 404, `${m} ${p}`);
   const plain = await startTestServer();
   assert.equal((await plain.raw("GET", "/api/hub/ping", { headers: { authorization: "Bearer k" } })).status, 404);
   assert.equal((await plain.req("PUT", "/api/hub/config", { url: "http://1.2.3.4", token: "k" })).status, 400);

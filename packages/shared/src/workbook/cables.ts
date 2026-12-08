@@ -51,7 +51,7 @@ export function buildCableBundle(
   const cables = cableRows.map((r) => ({ r, v: c.checkRow("КабельныйЖурнал", r) }));
 
   const docRow = ofAct("ДокументыКабелей")[0];
-  if (!docRow && !ti) c.push("ДокументыКабелей", null, "Акт", `Нет строки акта «${n}» в таблице «ДокументыКабелей»`);
+  if (!docRow && !ti) c.push("ДокументыКабелей", null, "Акт", `Нет строки акта «${n}» в документах кабелей (лист «Изоляция»)`);
   // Важные поля строки документов — только те, что нужны печатаемому документу.
   const KJ_ONLY = ["journalCode", "journalDate"],
     IP_ONLY = ["protocolNumber", "dateFrom", "dateTo"];
@@ -84,10 +84,10 @@ export function buildCableBundle(
     if (cables.length && !measured && !c.issues.length)
       c.push("ИзмеренияМарок", null, column("ИзмеренияМарок", "inProtocol").header, "У всех марок акта «В протокол» — «нет»: протокол изоляции пустой");
     labRow = c.rows("Электролаборатория")[0];
-    if (!labRow) c.push("Электролаборатория", null, "Организация и адрес", "Заполните таблицу «Электролаборатория»");
+    if (!labRow) c.push("Электролаборатория", null, "Организация и адрес", "Заполните электролабораторию (лист «Изоляция»)");
     else c.checkRow("Электролаборатория", labRow);
     instrumentRows = c.rows("СредстваИзмерений");
-    if (!instrumentRows.length) c.push("СредстваИзмерений", null, "Наименование СИ", "Заполните таблицу «СредстваИзмерений»");
+    if (!instrumentRows.length) c.push("СредстваИзмерений", null, "Наименование СИ", "Заполните средства измерений (лист «Изоляция»)");
     for (const r of instrumentRows) c.checkRow("СредстваИзмерений", r);
   }
 

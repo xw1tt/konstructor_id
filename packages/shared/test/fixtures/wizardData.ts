@@ -1,7 +1,7 @@
 // Данные мастера первого акта, заполненные целиком (план 17).
 import { emptyWizard, type WizardData } from "@idk/shared/wizard";
 
-const o = (n: string) => ({ shortName: n, fullName: `${n} полное`, inn: "7700000001", ogrn: "1027700000001", address: "Москва" });
+const o = (n: string) => ({ shortName: n, fullName: `${n} полное`, inn: "7707083893", ogrn: "1027700132195", address: "Москва" });
 export function filled(): WizardData {
   const d = emptyWizard();
   d.object = { name: "ЖК «Пример», корпус 1", address: "Москва, ул. Примерная, 1", city: "Москва" };

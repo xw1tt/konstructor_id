@@ -230,7 +230,7 @@ export function withVirtualTables<S extends TableStore>(
   const own = async (name: TableName) => isVirtual(name) && (await raw.read(name)) === null;
   const mats = async () => {
     const t = await raw.read("Материалы");
-    if (!t) throw new Error("Таблица «Материалы» не найдена — нажмите «Обновить разметку»");
+    if (!t) throw new Error("Таблица «Материалы» не найдена — закройте книгу и откройте снова — разметка обновится сама");
     return t;
   };
   const store = {

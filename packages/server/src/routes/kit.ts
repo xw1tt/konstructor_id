@@ -14,6 +14,7 @@ import { PrintOptions } from "@idk/shared/templates";
 import { commonRegistry, commonRegistryFiles, COMMON_NAME } from "../kit/common.ts";
 import { z } from "zod";
 import { attachment } from "./print.ts";
+import { sweepEvery } from "./sweep.ts";
 
 /** Тело задания: пакеты нескольких актов — больше обычного предела 1 МБ. */
 export const KIT_JSON_LIMIT = 20 * 1024 * 1024;
@@ -24,6 +25,7 @@ export const MAX_KITS = 5;
 
 export function kitRoutes(r: Router, db: Db, dataDir: string, forms: Pick<KitDeps, "templates" | "runner" | "hub"> = {}, now: () => number = Date.now) {
   const done = new Map<string, { pdf: Buffer; name: string; at: number; q: KitRequestT }>();
+  sweepEvery(done, KIT_TTL_MS, now);
   r.post("/api/kit-jobs", async (c) => {
     const q = await c.body(KitRequest, KIT_JSON_LIMIT);
     const res = await assembleKit(q, { db, dataDir, ...forms });
@@ -54,6 +56,7 @@ export function kitRoutes(r: Router, db: Db, dataDir: string, forms: Pick<KitDep
     c.res.end(zip);
   });
   const actFiles = new Map<string, { zip: Buffer; name: string; at: number }>();
+  sweepEvery(actFiles, KIT_TTL_MS, now);
   // 0.35: все документы одного акта файлами — свои формы Word/Excel заполненными, встроенные — в Excel — архивом.
   r.post("/api/act-files", async (c) => {
     const q = await c.body(
@@ -103,6 +106,7 @@ export function kitRoutes(r: Router, db: Db, dataDir: string, forms: Pick<KitDep
   });
   // Общий реестр ИД: все комплекты объекта (задания сборки каждого комплекта) → PDF и Excel.
   const common = new Map<string, { pdf: Buffer; xlsx: Buffer; at: number }>();
+  sweepEvery(common, KIT_TTL_MS, now);
   r.post("/api/common-registry-jobs", async (c) => {
     const q = await c.body(z.object({ kits: z.array(KitRequest).min(1) }), COMMON_JSON_LIMIT);
     const d = await commonRegistry(q.kits, { db, dataDir, ...forms });

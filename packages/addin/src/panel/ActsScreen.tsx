@@ -328,7 +328,9 @@ function ActCard({
           <p className="ac-note ac-note-bad">Не печатаются: {broken.join(", ")} — ошибки ниже, щелчок по строке ведёт к месту исправления.</p>
         )}
         {skipped.length > 0 && (
-          <p className="ac-note">Не нужны этому акту: {skipped.join(", ")} — нет данных (кабелей, протоколов) или не нужны по «Виду работ».</p>
+          <p className="ac-note">
+            Не нужны этому акту: {skipped.join(", ")} — у акта нет кабелей, протокола или материалов больше пяти, либо они не нужны по «Виду работ».
+          </p>
         )}
       </section>
       {items.length > 0 && (
@@ -704,8 +706,8 @@ export function ActsScreen({
           <button className="btn btn-link" onClick={() => void inExcel(port.activateSheet("База актов"))}>
             Открыть «База актов» в Excel ↗
           </button>
-          <button className="btn" onClick={() => onScreen?.("delivery")}>
-            Проверить все перед сдачей
+          <button className="btn" onClick={() => onScreen?.("delivery")} title="Откроет «Печать и сдача» — там проверка всего комплекта">
+            Проверка перед сдачей →
           </button>
           {all.length || !onScreen ? (
             <button

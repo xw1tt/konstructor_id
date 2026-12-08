@@ -58,7 +58,7 @@ export function ReportProblem({ state, assistant }: { state: BookState | null; a
       <h3 className="tools-title">Сообщить о проблеме</h3>
       <p className="muted">
         Опишите, что делали и что пошло не так. Программа соберёт отчёт (версия, настройки, шаблон, сколько строк в таблицах книги — без самих данных, последние
-        ошибки сервера) и сразу отправит его разработчику. Копия архива сохранится у вас в «Документах».
+        ошибки сервера) и сохранит архив у вас в «Документах». Если отправка разработчику не настроена — перешлите этот файл ему сами.
       </p>
       <textarea rows={4} placeholder="Например: печатаю КЖ по акту 19 — окно предпросмотра пустое" value={text} onChange={(e) => setText(e.target.value)} />
       <label className="setting-option">
@@ -67,7 +67,7 @@ export function ReportProblem({ state, assistant }: { state: BookState | null; a
       </label>
       <div className="row-actions">
         <button className="btn btn-primary" disabled={busy} onClick={() => void send()}>
-          {busy ? "Отправляю…" : "Отправить разработчику"}
+          {busy ? "Собираю…" : "Собрать отчёт"}
         </button>
       </div>
       {done && done.sent === true && (
@@ -83,7 +83,7 @@ export function ReportProblem({ state, assistant }: { state: BookState | null; a
       )}
       {done && done.sent !== true && (
         <p className={done.sent === false ? "warn" : "notice"} role="status">
-          {done.sent === false ? <>Отправить не удалось: {done.sendError}. </> : <>Отправка разработчику в этой установке не настроена. </>}
+          {done.sent === false ? <>Отправить не удалось: {done.sendError}. </> : <></>}
           Отчёт сохранён
           {done.path ? (
             <>

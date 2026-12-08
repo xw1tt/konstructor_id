@@ -60,3 +60,17 @@ test("0.46.14: «Камчатка» — материалов не больше 5
   assert.ok(kinds.includes("АОСР") && kinds.includes("ВД"));
   assert.ok(!kinds.includes("РИМ"), "в реестре ИД нет реестра материалов");
 });
+
+test("0.52.14: акт без кабелей — КЖ и протокол изоляции не нужны, даже если в книге нет «ДокументыКабелей» и лаборатории (СБД и ТИ)", async () => {
+  const { PrintOptions } = await import("@idk/shared/templates");
+  const { BUILTIN_TI } = await import("@idk/shared/forms/template");
+  const recs = aov1Records() as any;
+  recs["КабельныйЖурнал"] = [];
+  recs["ДокументыКабелей"] = [];
+  recs["Электролаборатория"] = [];
+  recs["СредстваИзмерений"] = [];
+  const book = await readBook(new MemoryWorkbook(recs));
+  for (const opts of [undefined, PrintOptions.parse(BUILTIN_TI.print)])
+    for (const doc of ["kj", "ip"] as const)
+      assert.equal(docState(book, AOV1, defaultImportant(), doc, opts).state, "absent", `${doc} ${opts?.formSet ?? "СБД"}`);
+});

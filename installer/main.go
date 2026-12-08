@@ -250,10 +250,27 @@ func waitServer() bool {
 	return false
 }
 
-// hasVersion — в папке стоит Конструктор ИД (файл VERSION кладёт установщик).
+// hasVersion — в папке стоит Конструктор ИД: файл VERSION и сервер app\server.mjs (их кладёт установщик).
+// 0.52.14: одного VERSION мало — по нему удаление могло стереть чужую папку, где случайно лежит такой файл.
 func hasVersion(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, "VERSION"))
-	return err == nil
+	for _, f := range []string{"VERSION", filepath.Join("app", "server.mjs")} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// restoreOld — вернуть отложенную прежнюю версию (app.old → app …) после неудачной распаковки.
+func restoreOld(dir string, subs []string) {
+	for _, sub := range subs {
+		p := filepath.Join(dir, sub)
+		if _, err := os.Stat(p + ".old"); err != nil {
+			continue
+		}
+		_ = os.RemoveAll(p)
+		_ = os.Rename(p+".old", p)
+	}
 }
 
 func emptyDir(dir string) bool {
@@ -293,21 +310,36 @@ func install() {
 	}
 
 	stopServer(prev)
-	// Программа переезжает в другую папку (выбрана в мастере): прежняя папка и её надстройка убираются.
-	if prev.install != d.install && hasVersion(prev.install) {
-		_ = reg("delete", regAddins, "/v", filepath.Join(prev.install, "addin", "manifest.xml"), "/f")
-		_ = os.RemoveAll(prev.install)
-	}
-	for _, sub := range []string{"app", "addin", "node"} {
-		if err := os.RemoveAll(filepath.Join(d.install, sub)); err != nil {
-			fail("удалить прежнюю версию (возможно, сервер ещё работает — перезагрузите компьютер)", err)
+	// 0.52.14: прежняя версия не стирается, а откладывается в *.old: если распаковка не удалась (мало места, антивирус),
+	// она возвращается на место и программа продолжает работать.
+	subs := []string{"app", "addin", "node"}
+	for _, sub := range subs {
+		p := filepath.Join(d.install, sub)
+		_ = os.RemoveAll(p + ".old")
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		if err := os.Rename(p, p+".old"); err != nil {
+			restoreOld(d.install, subs)
+			fail("убрать прежнюю версию (возможно, сервер ещё работает — перезагрузите компьютер)", err)
 		}
 	}
 	if err := os.MkdirAll(d.install, 0o755); err != nil {
+		restoreOld(d.install, subs)
 		fail("создать папку программы", err)
 	}
 	if err := unzip(d.install); err != nil {
-		fail("распаковать программу", err)
+		restoreOld(d.install, subs)
+		fail("распаковать программу (прежняя версия оставлена)", err)
+	}
+	for _, sub := range subs {
+		_ = os.RemoveAll(filepath.Join(d.install, sub+".old"))
+	}
+	// Программа переезжает в другую папку (выбрана в мастере): прежняя папка и её надстройка убираются — после
+	// успешной распаковки в новую.
+	if prev.install != d.install && hasVersion(prev.install) {
+		_ = reg("delete", regAddins, "/v", filepath.Join(prev.install, "addin", "manifest.xml"), "/f")
+		_ = os.RemoveAll(prev.install)
 	}
 	self, _ := os.Executable()
 	if b, err := os.ReadFile(self); err == nil {

@@ -65,6 +65,25 @@ export function emptyWizard(): WizardData {
 export const performerOf = (d: WizardData): WizOrg => (d.orgs.performer.shortName.trim() ? d.orgs.performer : d.orgs.builder);
 
 const NEED = "Заполните";
+
+/** ИНН: 10 цифр (организация) или 12 (ИП, физлицо) с контрольными цифрами. */
+export function validInn(v: string): boolean {
+  const s = v.replace(/\s/g, "");
+  if (!/^\d{10}$|^\d{12}$/.test(s)) return false;
+  const d = [...s].map(Number);
+  const k = (w: number[]) => (w.reduce((a, x, i) => a + x * d[i]!, 0) % 11) % 10;
+  if (s.length === 10) return k([2, 4, 10, 3, 5, 9, 4, 6, 8]) === d[9];
+  return k([7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === d[10] && k([3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === d[11];
+}
+
+/** ОГРН (13 цифр) и ОГРНИП (15) с контрольной цифрой. */
+export function validOgrn(v: string): boolean {
+  const s = v.replace(/\s/g, "");
+  if (!/^\d{13}$|^\d{15}$/.test(s)) return false;
+  const body = BigInt(s.slice(0, -1));
+  const m = s.length === 13 ? 11n : 13n;
+  return Number((body % m) % 10n) === Number(s.at(-1));
+}
 const num = (s: string) => Number(s.replace(",", ".").replace(/\s/g, ""));
 
 /** Ошибки шага: ключ поля → текст. Пусто — шаг заполнен. */
@@ -81,6 +100,13 @@ export function stepErrors(step: number, d: WizardData, book?: Book): Record<str
     }
     const p = d.orgs.performer;
     if (p.shortName.trim()) for (const f of ["fullName", "inn", "ogrn", "address"] as const) req(`orgs.performer.${f}`, p[f]);
+    // 0.52.14: ИНН и ОГРН — по формату и контрольной цифре (опечатку видно сразу, а не в напечатанном акте).
+    for (const r of ORG_ROLES) {
+      const o = d.orgs[r.key];
+      if (o.inn.trim() && !e[`orgs.${r.key}.inn`] && !validInn(o.inn)) e[`orgs.${r.key}.inn`] = "ИНН — 10 или 12 цифр, контрольная цифра не сходится";
+      if (o.ogrn.trim() && !e[`orgs.${r.key}.ogrn`] && !validOgrn(o.ogrn))
+        e[`orgs.${r.key}.ogrn`] = "ОГРН — 13 цифр (ОГРНИП — 15), контрольная цифра не сходится";
+    }
     const names = new Set(ORG_ROLES.map((r) => d.orgs[r.key].shortName.trim()).filter(Boolean));
     d.reps.forEach((r, i) => {
       if (!r.fullName.trim()) return; // пустая строка представителя — не нужна

@@ -5386,3 +5386,9 @@ a.btn {
 .shared-tpl-list li {
   margin: 4px 0;
 }
+.bk-scan-missing {
+  padding: 12px;
+}
+.bk-scan-missing p {
+  margin: 0 0 8px;
+}

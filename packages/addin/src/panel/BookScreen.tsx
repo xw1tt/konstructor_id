@@ -994,7 +994,7 @@ export function BookScreen({
           {current.id === "requisites" && <WherePrinted book={book} />}
           {current.id === "schemes" && view && (
             <>
-              <ScanCard row={view} title="Скан схемы" />
+              <ScanCard row={view} title="Скан схемы" port={port} state={state} />
               <SchemesSide book={book} row={view} short={short} onPick={(row) => setSel({ table: "Схемы", row })} />
             </>
           )}

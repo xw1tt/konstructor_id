@@ -1,4 +1,5 @@
 // 0.52.18: боковые карточки и помощники экрана «Книга» (вынесены из BookScreen.tsx).
+import { useRelink, RelinkNote } from "./relinkScans.tsx";
 import { useContext, useEffect, useState } from "react";
 import { TABLES, isObjectFieldRequired, type TableName } from "@idk/shared/workbook/schema";
 import type { TableData } from "@idk/shared/workbook/store";
@@ -446,10 +447,42 @@ export function rowMarks(table: TableName, r: BookRow): string[] {
 }
 
 /** 0.44: скан схемы — PDF или картинка из «Скана» строки. */
-export function ScanCard({ row, title }: { row: BookRow; title: string }) {
+/** Есть ли скан по ссылке книги на этом компьютере (заодно скачивает его с сервера сканов). Ссылка не на программу — не проверяется. */
+function useScanHere(url: string | null) {
+  const [state, setState] = useState<{ url: string; ok: boolean; message: string } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let u: URL;
+    try {
+      u = new URL(url, location.origin);
+    } catch {
+      return;
+    }
+    const m = u.pathname.match(/^\/api\/files\/(\d+)$/);
+    if (!m) return;
+    let live = true;
+    // Ссылка книги — на адрес программы, на каком бы компьютере её ни сделали: проверяем у своего сервера.
+    fetch(`/api/files/${m[1]}/pages${u.search}`)
+      .then(async (r) => {
+        if (!live) return;
+        const message = r.ok ? "" : (((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Сервер ответил ${r.status}`);
+        setState({ url, ok: r.ok, message });
+      })
+      .catch(() => live && setState({ url, ok: true, message: "" }));
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return state && state.url === url ? state : null;
+}
+
+export function ScanCard({ row, title, port, state }: { row: BookRow; title: string; port: BookPort; state: BookState }) {
   const url = row.link.file;
   const name = t(row.v.file);
   const isImg = /\.(png|jpe?g|gif|webp|bmp)$/i.test(name);
+  const here = useScanHere(url ?? null);
+  const relink = useRelink(port, state, async () => undefined);
+  const missing = here && !here.ok;
   return (
     <section className="bk-side-card">
       <header>
@@ -457,7 +490,19 @@ export function ScanCard({ row, title }: { row: BookRow; title: string }) {
         <span className="muted">{name || "нет скана"}</span>
       </header>
       <div className="bk-scan">
-        {url ? (
+        {/* 0.52.19: скана нет на этом компьютере — понятное сообщение и «Привязать сканы», а не текст ошибки сервера в окне просмотра. */}
+        {missing ? (
+          <div className="bk-scan-missing">
+            <p className="warn">
+              Скан «{name}» есть в книге, но файла нет на этом компьютере (книгу перенесли с другого?). {here.message.includes("Привязать") ? "" : here.message}
+            </p>
+            <p className="muted">«Привязать сканы» найдёт файлы в «Папке сканов» объекта (экран «Объект») и перепишет ссылки книги на этот компьютер.</p>
+            <button className="btn" disabled={relink.busy} onClick={() => void relink.run()}>
+              {relink.busy ? "Ищу сканы…" : "Привязать сканы"}
+            </button>
+            <RelinkNote port={port} relink={relink} />
+          </div>
+        ) : url ? (
           isImg ? (
             <img src={url} alt={name} />
           ) : (

@@ -152,3 +152,21 @@ test("«Документы по сканам → Из папки»: уже пр�
   await box.getByText(/Новых сканов в папке нет/).waitFor({ timeout: 10_000 });
   await p.close();
 });
+
+test("скан схемы с другого компьютера: вместо текста ошибки — «нет на этом компьютере» и «Привязать сканы»", async (t) => {
+  if (!browser) return t.skip("нет браузера");
+  const S = (k: string) => column("Схемы", k).header;
+  const at = await e.port.insert("Схемы", 0, [
+    { [S("act")]: "Е2Е-1", [S("kind")]: "Схема", [S("number")]: "Чужая-1", [S("name")]: "Чужая-1", [S("file")]: "Чужая-1.pdf" },
+  ]);
+  await e.port.write("Схемы", at, {}, { [S("file")]: `https://localhost:3443/api/files/987654?sha=${"a".repeat(64)}` });
+  const p = await open("home");
+  await p.getByRole("tab", { name: /^Схемы/ }).click();
+  await p.getByText("Чужая-1", { exact: false }).first().click();
+  const box = p.locator(".bk-scan-missing");
+  await box.waitFor({ timeout: 15_000 });
+  assert.match(await box.innerText(), /нет на этом компьютере/);
+  assert.equal(await box.getByRole("button", { name: "Привязать сканы" }).count(), 1);
+  assert.equal(await p.locator(".bk-scan iframe").count(), 0);
+  await p.close();
+});

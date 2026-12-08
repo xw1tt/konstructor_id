@@ -13,7 +13,7 @@ import { normRoutes } from "./routes/norms.ts";
 import { kitRoutes } from "./routes/kit.ts";
 import { ojrRoutes } from "./routes/ojr.ts";
 import { rkcRoutes } from "./routes/rkc.ts";
-import { templateRoutes } from "./routes/templates.ts";
+import { templateRoutes, sharedTemplateRoutes } from "./routes/templates.ts";
 import { TemplateStore } from "./forms/store.ts";
 import { CatalogStore } from "./catalog/store.ts";
 import { catalogRoutes } from "./routes/catalog.ts";
@@ -84,6 +84,7 @@ export function createApp(opts: AppOptions) {
   catalogRoutes(api, catalog);
   const templates = new TemplateStore(opts.dataDir, catalog);
   templateRoutes(api, templates, undefined, opts.legacyConverter);
+  if (!opts.hubToken) sharedTemplateRoutes(api, templates, hub);
   const runner = opts.officeRunner ?? powershellRunner();
   setPrintOfficeRunner(runner);
   formJobRoutes(api, templates, runner);
@@ -93,7 +94,7 @@ export function createApp(opts: AppOptions) {
   scanRoutes(api, opts.db, opts.dataDir, ai, { ocr: opts.ocrRunner, post: opts.aiPost });
   bookBackupRoutes(api, opts.dataDir);
   updateRoutes(api, opts.dataDir, { fetchImpl: opts.fetchImpl, ...opts.update });
-  reportRoutes(api, { dataDir: opts.dataDir, templates, ai, reportsDir: opts.reportsDir, telegram: opts.telegram, fetchImpl: opts.fetchImpl });
+  reportRoutes(api, { dataDir: opts.dataDir, templates, ai, reportsDir: opts.reportsDir, telegram: opts.telegram, fetchImpl: opts.fetchImpl, hub });
   bridgeRoutes(api, { timeoutMs: opts.bridgeTimeoutMs, openWindow: opts.openWindow === undefined ? defaultWindowLauncher() : opts.openWindow });
   libraryRoutes(api, new LibraryStore(opts.dataDir), opts.db, opts.dataDir, opts.uploadLimit ?? DEFAULT_UPLOAD_LIMIT);
   return async (req: IncomingMessage, res: ServerResponse) => {

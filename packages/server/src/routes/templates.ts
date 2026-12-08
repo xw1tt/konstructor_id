@@ -17,7 +17,9 @@ import { isKnownField } from "@idk/shared/forms/fields";
 
 const MARKUP_TTL_MS = 30 * 60_000;
 
-const FORM_LIMIT = 30 * 1024 * 1024;
+import type { HubClient } from "../hub/hub.ts";
+
+export const FORM_LIMIT = 30 * 1024 * 1024;
 const disposition = (name: string, kind = "attachment") =>
   `${kind}; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (ch) => "%" + ch.charCodeAt(0).toString(16).toUpperCase())}`;
 
@@ -177,5 +179,46 @@ export function templateRoutes(r: Router, store: TemplateStore, now: () => numbe
     const { name, buf } = store.exportZip(c.params.id);
     c.res.writeHead(200, { "content-type": "application/zip", "content-length": buf.length, "content-disposition": disposition(name) });
     c.res.end(buf);
+  });
+}
+
+/** 0.52.17: общие шаблоны на сервере сканов (или в общей папке) — один «эталонный» набор форм для всех инженеров. */
+export function sharedTemplateRoutes(r: Router, store: TemplateStore, hub: HubClient) {
+  const fail = (e: unknown): never => {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError((e as { status?: number }).status ?? 502, (e as Error).message);
+  };
+  r.get("/api/shared-templates", async () => {
+    if (hub.config().kind === "") return { configured: false, items: [] };
+    try {
+      return { configured: true, items: await hub.list("template") };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+  r.post("/api/shared-templates/publish", async (c) => {
+    const { id } = await c.body(z.object({ id: z.string() }));
+    const { buf } = store.exportZip(id);
+    const name = `${
+      store
+        .get(id)
+        .name.replace(/[\\/:*?"<>|]/g, "_")
+        .trim() || "Шаблон"
+    }.idk-template`;
+    try {
+      return { name, where: await hub.put("template", name, buf) };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+  r.post("/api/shared-templates/install", async (c) => {
+    const q = await c.body(z.object({ name: z.string(), replace: z.string().optional() }));
+    let buf: Buffer;
+    try {
+      buf = await hub.get("template", q.name);
+    } catch (e) {
+      return fail(e);
+    }
+    return new Reply(201, store.importZip(buf, q.replace));
   });
 }

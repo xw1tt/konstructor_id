@@ -9,8 +9,12 @@ import type { Db } from "../db.ts";
 import { fileBySha } from "../files/locate.ts";
 import { saveFile, ALLOWED_MIME } from "../files/store.ts";
 import { HubClient, HUB_LIMIT, sameToken } from "../hub/hub.ts";
+import { ReportInbox, REPORT_LIMIT, TEMPLATES } from "../hub/reports.ts";
+import { readRaw } from "./rkc.ts";
+import { attachment } from "./print.ts";
+import { FORM_LIMIT } from "./templates.ts";
 
-export function hubRoutes(r: Router, db: Db, dataDir: string, client: HubClient, hubToken?: string) {
+export function hubRoutes(r: Router, db: Db, dataDir: string, client: HubClient, hubToken?: string, inbox = new ReportInbox(join(dataDir, "reports"))) {
   // --- сервер сканов (VPS)
   const auth = (c: Ctx) => {
     if (!hubToken) throw new HttpError(404, "Сервер сканов не включён");
@@ -58,6 +62,52 @@ export function hubRoutes(r: Router, db: Db, dataDir: string, client: HubClient,
     return new Reply(201, { ok: true });
   });
 
+  // 0.52.17: отчёты «Сообщить о проблеме» и общие шаблоны — с ключом сервера сканов (своего секрета в программе нет).
+  const shelf = (one: string, many: string, box: ReportInbox, limit: number, fallback: string) => {
+    r.put(one, async (c) => {
+      auth(c);
+      let name = fallback;
+      try {
+        name = decodeURIComponent(String(c.req.headers["x-file-name"] ?? name));
+      } catch {
+        /* имя по умолчанию */
+      }
+      const data = await readRaw(c.req, limit);
+      try {
+        return new Reply(201, box.save(name, data));
+      } catch (e) {
+        throw new HttpError((e as { status?: number }).status ?? 400, (e as Error).message);
+      }
+    });
+    r.get(many, (c) => {
+      auth(c);
+      return { items: box.list() };
+    });
+    r.get(`${many}/:name`, (c) => {
+      auth(c);
+      const p = box.path(c.params.name);
+      if (!p) throw new HttpError(400, "Неверное имя файла");
+      let size: number;
+      try {
+        size = statSync(p).size;
+      } catch {
+        throw new HttpError(404, "Нет такого файла");
+      }
+      c.res.writeHead(200, { "content-type": "application/zip", "content-length": size, "x-file-name": encodeURIComponent(c.params.name) });
+      createReadStream(p)
+        .on("error", () => c.res.destroy())
+        .pipe(c.res);
+    });
+  };
+  shelf("/api/hub/report", "/api/hub/reports", inbox, REPORT_LIMIT, "отчёт.zip");
+  shelf(
+    "/api/hub/template",
+    "/api/hub/templates",
+    new ReportInbox(join(dataDir, "templates-shared"), Date.now, TEMPLATES),
+    FORM_LIMIT * 4,
+    "шаблон.idk-template",
+  );
+
   // --- компьютер пользователя. 0.52.14: на сервере сканов (задан ключ) этих путей нет — иначе любой из интернета
   // мог бы перенастроить сверку на свой адрес и забрать все сканы.
   if (hubToken) return;
@@ -77,4 +127,27 @@ export function hubRoutes(r: Router, db: Db, dataDir: string, client: HubClient,
     return client.sync(q.shas.map((s) => s.toLowerCase()));
   });
   r.get("/api/hub/status", () => client.status);
+  // 0.52.17: отчёты, присланные на сервер сканов (или в общую папку), — посмотреть и скачать с этого компьютера.
+  r.get("/api/hub/inbox", async () => {
+    try {
+      return { reports: await client.list("report") };
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    }
+  });
+  r.get("/api/hub/inbox/:name", async (c) => {
+    let data: Buffer;
+    try {
+      data = await client.get("report", c.params.name);
+    } catch (e) {
+      throw new HttpError(404, (e as Error).message);
+    }
+    c.res.writeHead(200, {
+      "content-type": "application/zip",
+      "content-length": data.length,
+      "content-disposition": attachment(c.params.name),
+      "cache-control": "no-store",
+    });
+    c.res.end(data);
+  });
 }

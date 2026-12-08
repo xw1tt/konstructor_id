@@ -13,6 +13,13 @@ import type { Db } from "../db.ts";
 import { fileBySha } from "../files/locate.ts";
 import { saveFile } from "../files/store.ts";
 import { logError } from "../diag/log.ts";
+import { ReportInbox, shelfName, REPORTS, TEMPLATES, type ReportInfo, type ShelfOptions } from "./reports.ts";
+
+export type ShelfKind = "report" | "template";
+const SHELVES: Record<ShelfKind, { one: string; many: string; folder: string; opts: ShelfOptions }> = {
+  report: { one: "/api/hub/report", many: "/api/hub/reports", folder: "отчёты", opts: REPORTS },
+  template: { one: "/api/hub/template", many: "/api/hub/templates", folder: "шаблоны", opts: TEMPLATES },
+};
 
 export interface HubConfig {
   /** https://… — сервер сканов; иначе — путь к общей папке. */
@@ -160,6 +167,72 @@ export class HubClient {
       this.status.online = false;
       return { ok: false, message: (e as Error).message.includes("fetch failed") ? "Нет связи с сервером сканов" : (e as Error).message };
     }
+  }
+
+  // --- 0.52.17: полки сервера сканов — отчёты «Сообщить о проблеме» и общие шаблоны. Сервер — PUT/GET с ключом;
+  // общая папка — подпапки «отчёты» и «шаблоны».
+  private shelfDir(kind: ShelfKind) {
+    return this.share ? new ReportInbox(join(this.share, SHELVES[kind].folder), Date.now, SHELVES[kind].opts) : null;
+  }
+  private need() {
+    if (!this.cfg) throw new Error("Сервер сканов не настроен");
+  }
+
+  /** Кладёт файл на полку; возвращает, куда ушёл. */
+  async put(kind: ShelfKind, name: string, data: Buffer): Promise<string> {
+    this.need();
+    const box = this.shelfDir(kind);
+    if (box) {
+      try {
+        box.save(name, data);
+      } catch (e) {
+        if ((e as { status?: number }).status) throw e;
+        throw new Error(`Общая папка недоступна (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`, { cause: e });
+      }
+      return "в общую папку";
+    }
+    let r: Response;
+    try {
+      r = await this.call(SHELVES[kind].one, {
+        method: "PUT",
+        headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(name) },
+        body: new Uint8Array(data),
+      });
+    } catch (e) {
+      throw new Error((e as Error).message.includes("fetch failed") ? "Нет связи с сервером сканов" : (e as Error).message, { cause: e });
+    }
+    if (r.status === 404) throw new Error("Сервер сканов этого не умеет — обновите программу на сервере");
+    if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Сервер ответил ${r.status}`);
+    return "на сервер сканов";
+  }
+
+  /** Файлы полки (новые сверху). */
+  async list(kind: ShelfKind): Promise<ReportInfo[]> {
+    this.need();
+    const box = this.shelfDir(kind);
+    if (box) return box.list();
+    let r: Response;
+    try {
+      r = await this.call(SHELVES[kind].many);
+    } catch (e) {
+      throw new Error((e as Error).message.includes("fetch failed") ? "Нет связи с сервером сканов" : (e as Error).message, { cause: e });
+    }
+    if (!r.ok) throw new Error(r.status === 404 ? "Сервер сканов этого не умеет — обновите программу на сервере" : `Сервер ответил ${r.status}`);
+    return ((await r.json()) as { items: ReportInfo[] }).items;
+  }
+
+  async get(kind: ShelfKind, name: string): Promise<Buffer> {
+    this.need();
+    if (shelfName(name, SHELVES[kind].opts.ext) !== name) throw new Error("Неверное имя файла");
+    const box = this.shelfDir(kind);
+    if (box) {
+      const p = box.path(name);
+      if (!p || !existsSync(p)) throw new Error("Нет такого файла");
+      return readFileSync(p);
+    }
+    const r = await this.call(`${SHELVES[kind].many}/${encodeURIComponent(name)}`);
+    if (!r.ok) throw new Error(`Нет такого файла (сервер ответил ${r.status})`);
+    return Buffer.from(await r.arrayBuffer());
   }
 
   private async have(shas: string[]): Promise<Set<string>> {

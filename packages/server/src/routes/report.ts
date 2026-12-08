@@ -13,6 +13,7 @@ import { telegramConfig, sendTelegram, type TgConfig } from "../diag/telegram.ts
 import type { TemplateStore } from "../forms/store.ts";
 import type { AiStore } from "../ai/store.ts";
 import { attachment } from "./print.ts";
+import type { HubClient } from "../hub/hub.ts";
 
 export const ReportRequest = z.object({
   description: z.string().max(20_000).default(""),
@@ -47,6 +48,8 @@ export function reportRoutes(
     now?: () => Date;
     /** Для тестов: бот и запросы к Телеграму. */ telegram?: TgConfig | null;
     fetchImpl?: typeof fetch;
+    /** 0.52.17: отправка отчёта на сервер сканов (с его ключом из «Настроек»). */
+    hub?: HubClient;
   },
 ) {
   const made = new Map<string, { zip: Buffer; name: string }>();
@@ -156,7 +159,18 @@ export function reportRoutes(
         logError("report:telegram", e);
       }
     }
-    return new Reply(201, { id, name, path, errors: errors.length, sent, sendError });
+    return new Reply(201, { id, name, path, errors: errors.length, sent, sendError, hub: !!deps.hub && deps.hub.config().kind !== "" });
+  });
+  r.post("/api/report/:id/send", async (c) => {
+    const j = made.get(c.params.id);
+    if (!j) throw new HttpError(404, "Отчёт не найден — соберите его заново");
+    if (!deps.hub || deps.hub.config().kind === "") throw new HttpError(409, "Сервер сканов не настроен — перешлите архив вручную");
+    try {
+      return { where: await deps.hub.put("report", j.name, j.zip) };
+    } catch (e) {
+      logError("report:hub", e);
+      throw new HttpError(502, (e as Error).message);
+    }
   });
   r.get("/api/report/:id", (c) => {
     const j = made.get(c.params.id);

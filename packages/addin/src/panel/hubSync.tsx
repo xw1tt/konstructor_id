@@ -152,6 +152,45 @@ export function HubSettings() {
       {note && <p className="notice">{note}</p>}
       {error && <p className="error">{error}</p>}
       {hubLine(status) && <p className="muted">{hubLine(status)}</p>}
+      {url && <ReportInboxList />}
     </section>
+  );
+}
+
+/** 0.52.17: отчёты «Сообщить о проблеме», присланные инженерами на сервер сканов (или в общую папку). */
+function ReportInboxList() {
+  const [list, setList] = useState<{ name: string; size: number; at: string }[] | null>(null);
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    apiGet<{ reports: { name: string; size: number; at: string }[] }>("/api/hub/inbox")
+      .then((r) => setList(r.reports))
+      .catch((e: Error) => setError(e.message));
+  };
+  return (
+    <details className="hub-inbox" onToggle={(e) => (e.currentTarget.open && !list ? load() : undefined)}>
+      <summary>Отчёты о проблемах на сервере</summary>
+      {error && <p className="error">{error}</p>}
+      {list && !list.length && <p className="muted">Отчётов пока нет.</p>}
+      {list && list.length > 0 && (
+        <ul className="hub-inbox-list">
+          {list.slice(0, 50).map((r) => (
+            <li key={r.name}>
+              <a href={`/api/hub/inbox/${encodeURIComponent(r.name)}`} download={r.name}>
+                {r.name}
+              </a>{" "}
+              <span className="muted">
+                {new Date(r.at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" })} · {Math.max(1, Math.round(r.size / 1024))} КБ
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list && (
+        <button className="btn btn-link" onClick={load}>
+          Обновить
+        </button>
+      )}
+    </details>
   );
 }

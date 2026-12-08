@@ -104,6 +104,12 @@ test("«Схемы из папки»: файл с номером акта в и�
   assert.equal(added.length, 1, JSON.stringify(sheet.rows));
   assert.equal(String(added[0]![S("number")]), "Схема Е2Е-2 лотки");
   assert.equal(String(added[0]![S("file")]), "Схема Е2Е-2 лотки.pdf");
+
+  // 0.52.17: «Отменить» внизу окна убирает добавленную схему.
+  await p.getByRole("button", { name: /Отменить: новая строка в «Схемы»/ }).click();
+  await p.getByText(/Отменено: новая строка в «Схемы»/).waitFor({ timeout: 15_000 });
+  const after = (await e.port.read("Схемы"))!;
+  assert.equal(after.rows.filter((r) => String(r[S("act")]) === "Е2Е-2").length, 0, JSON.stringify(after.rows));
   await p.close();
 });
 

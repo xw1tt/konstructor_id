@@ -1,5 +1,6 @@
 // Редактор шаблонов: имя, документы (встроенные и свои), форма каждого документа — встроенная или своя .docx/.xlsx,
 // загрузка формы, разметка по заполненному образцу, выгрузка/загрузка шаблона. Шаблоны хранятся на компьютере (сервер).
+import { SharedTemplates } from "./SharedTemplates.tsx";
 import { DOC_TEXTS } from "@idk/shared/docs/texts";
 import { useContext, useState } from "react";
 import {
@@ -390,6 +391,18 @@ export function TemplateEditor({ state, onChoose }: { state: BookState; onChoose
                 : "Выберите его для книги, чтобы настроить состав документов этой книги."}
           </p>
         )}
+      </section>
+
+      <section className="tpl-card" aria-label="Общие шаблоны">
+        <h3>Общие шаблоны</h3>
+        <SharedTemplates
+          current={t}
+          list={ctx.list}
+          onInstalled={(r) => {
+            ctx.reload();
+            setEditId(r.id);
+          }}
+        />
       </section>
 
       <section className="tpl-card" aria-label="Набор форм и нумерация">

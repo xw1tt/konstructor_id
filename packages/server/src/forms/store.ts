@@ -131,7 +131,9 @@ export class TemplateStore {
     return { name: `${t.name}.idk-template`, buf: writeZip(files) };
   }
 
-  importZip(buf: Buffer): UserTemplate {
+  /** replace — id своего шаблона, который заменяется загруженным (0.52.17: «эталон» с сервера сканов):
+   *  id остаётся прежним (книги, выбравшие шаблон, его не теряют), имя, документы, формы и оформление — из файла. */
+  importZip(buf: Buffer, replace?: string): UserTemplate {
     let files: Map<string, () => Buffer>;
     let src: UserTemplate;
     try {
@@ -142,7 +144,12 @@ export class TemplateStore {
     }
     // Выгруженный встроенный шаблон («СБД», «ТИ», «Камчатка») загружается своей копией — с пометкой в имени.
     const name = BUILTIN_TEMPLATES.some((b) => b.name === src.name) ? `${src.name} (загружен)` : src.name;
-    const t: UserTemplate = { id: `t-${randomUUID()}`, name, docs: [], print: src.print };
+    if (replace) {
+      if (isBuiltinTemplate(replace)) throw new HttpError(400, "Встроенный шаблон не заменяется");
+      this.get(replace);
+    }
+    const old = replace && existsSync(join(this.dir(replace), "forms")) ? readdirSync(join(this.dir(replace), "forms")) : [];
+    const t: UserTemplate = { id: replace ?? `t-${randomUUID()}`, name, docs: [], print: src.print };
     mkdirSync(join(this.dir(t.id), "forms"), { recursive: true });
     t.docs = src.docs.map((d) => {
       if (!d.form) return d;
@@ -167,6 +174,8 @@ export class TemplateStore {
       }
     }
     this.write(t);
+    // Прежние формы заменённого шаблона — после записи нового (оборванная замена оставит лишние файлы, а не пустой шаблон).
+    for (const f of old) rmSync(join(this.dir(t.id), "forms", f), { force: true });
     return t;
   }
 }

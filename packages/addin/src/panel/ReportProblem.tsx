@@ -9,6 +9,16 @@ import { UserTemplateContext } from "./templateContext.ts";
 
 declare const Office: any;
 
+interface Made {
+  id: string;
+  name: string;
+  path: string | null;
+  sent: boolean | null;
+  sendError: string;
+  /** 0.52.17: настроен сервер сканов — отчёт можно отправить туда. */
+  hub?: boolean;
+}
+
 /** Сведения о панели и книге для отчёта: версия Excel, шаблон, сколько строк в таблицах — без самих данных. */
 export function panelInfo(state: BookState | null, template: { id: string; name: string; print: unknown }) {
   const diag = typeof Office !== "undefined" ? Office?.context?.diagnostics : null;
@@ -34,14 +44,29 @@ export function ReportProblem({ state, assistant }: { state: BookState | null; a
   const [text, setText] = useState("");
   const [withChat, setWithChat] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ id: string; name: string; path: string | null; sent: boolean | null; sendError: string } | null>(null);
+  const [done, setDone] = useState<Made | null>(null);
   const [error, setError] = useState("");
+  const [hubSent, setHubSent] = useState<{ ok: boolean; text: string } | null>(null);
+  const toHub = async () => {
+    if (!done) return;
+    setBusy(true);
+    setHubSent(null);
+    try {
+      const r = await apiSend<{ where: string }>("POST", `/api/report/${done.id}/send`, {});
+      setHubSent({ ok: true, text: `Отчёт отправлен ${r.where}.` });
+    } catch (e) {
+      setHubSent({ ok: false, text: `Отправить не удалось: ${(e as Error).message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
   const send = async () => {
     setBusy(true);
     setError("");
     setDone(null);
+    setHubSent(null);
     try {
-      const r = await apiSend<{ id: string; name: string; path: string | null; sent: boolean | null; sendError: string }>("POST", "/api/report", {
+      const r = await apiSend<Made>("POST", "/api/report", {
         description: text,
         panel: panelInfo(state, tpl),
         ...(withChat && assistant?.items.length ? { assistant: assistant.items.map((m) => ({ kind: m.kind, text: m.text })) } : {}),
@@ -90,10 +115,22 @@ export function ReportProblem({ state, assistant }: { state: BookState | null; a
               : <b>{done.path}</b>
             </>
           ) : null}{" "}
-          — перешлите файл разработчику.{" "}
+          — {done.hub ? "отправьте его на сервер сканов или перешлите файл разработчику" : "перешлите файл разработчику"}.{" "}
           <a href={`/api/report/${done.id}`} download={done.name}>
             Скачать {done.name}
           </a>
+        </p>
+      )}
+      {done && done.sent !== true && done.hub && !hubSent?.ok && (
+        <div className="row-actions">
+          <button className="btn" disabled={busy} onClick={() => void toHub()} title="Отчёт уйдёт с ключом сервера сканов из «Настроек»">
+            Отправить на сервер сканов
+          </button>
+        </div>
+      )}
+      {hubSent && (
+        <p className={hubSent.ok ? "notice" : "error"} role="status">
+          {hubSent.text}
         </p>
       )}
       {error && (

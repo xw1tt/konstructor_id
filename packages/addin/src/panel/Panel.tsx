@@ -54,6 +54,8 @@ import type { ScreenId } from "./screens.ts";
 import type { Catalog } from "@idk/shared/catalog/model";
 import { CatalogContext, loadCatalog, workListNames } from "./catalogApi.ts";
 import { dailyBookBackup } from "../book/bookBackup.ts";
+import { withUndo } from "../book/undo.ts";
+import { UndoBar } from "./UndoBar.tsx";
 
 /** Создание книги идёт в несколько шагов; пока оно идёт, панель не переключается на разделы,
  *  хотя таблицы уже появились (иначе экран с предложением переноса пропал бы). */
@@ -83,7 +85,9 @@ export interface PanelShell {
   file?: { name: string; close(): void } | null;
 }
 
-export function Panel({ port, slots = {}, shell = {} }: { port: BookPort; slots?: PanelSlots; shell?: PanelShell }) {
+export function Panel({ port: raw, slots = {}, shell = {} }: { port: BookPort; slots?: PanelSlots; shell?: PanelShell }) {
+  // 0.52.17: в окне правки книги можно отменить («Отменить» внизу окна, Ctrl+Z).
+  const port = useMemo(() => (shell.layout === "window" ? withUndo(raw) : raw), [raw, shell.layout]);
   const host = port.host();
   if (host !== "ok") {
     return (
@@ -507,6 +511,7 @@ function Supported({ port, slots, shell }: { port: BookPort; slots: PanelSlots; 
                       </>
                     )}
                   </div>
+                  {win && <UndoBar port={port} onDone={() => state.refresh()} />}
                   {win && (
                     <WindowStatus
                       book={shell.link?.books.find((b) => b.panel === shell.link?.active)?.name ?? ""}
